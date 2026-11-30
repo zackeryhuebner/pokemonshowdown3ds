@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "dex.h"
+#include "anims.h"
 #include "engine.h"
 #include "sprites.h"
 #include "uikit.h"
@@ -427,8 +428,8 @@ static int run(Case cs) {
 			/* catch a few frames mid-animation */
 			if (c[0].anim_speed && c[0].anim.kind != ANIM_NONE && anim_shots < 3 &&
 					ps_now_ms() - c[0].anim.start > c[0].anim.length / 3 && ps_now_ms() - c[0].anim.start < c[0].anim.length / 2) {
-				static const char *const kinds[] = {"none", "anim-switch", "anim-move", "anim-damage", "anim-heal", "anim-faint"};
-				static bool done[6];
+				static const char *const kinds[] = {"none", "anim-switch", "anim-move", "anim-damage", "anim-heal", "anim-faint", "anim-rec"};
+				static bool done[7];
 				if (!done[c[0].anim.kind]) {
 					done[c[0].anim.kind] = true;
 					anim_shots++;
@@ -567,6 +568,7 @@ int main(int argc, char **argv) {
 	srand(argc > 3 ? (unsigned)atoi(argv[3]) : 7);
 	int anim = argc > 4 ? atoi(argv[4]) : 0;
 	curl_global_init(CURL_GLOBAL_DEFAULT);
+	if (!anims_open("romfs/anims.bin")) { printf("no romfs/anims.bin\n"); return 1; }
 	if (screenshots) sprites_init("https://play.pokemonshowdown.com/", "/tmp/spritecache", "");
 	for (int i = 0; i < MAXP; i++) {
 		ps_init(&c[i], "");

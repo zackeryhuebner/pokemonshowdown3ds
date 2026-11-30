@@ -24,4 +24,6 @@ void g_tex_update16(void *tex, const uint16_t *rgba5551, int w, int h);
 void g_tri(float x1, float y1, float x2, float y2, float x3, float y3, uint32_t color);
 /* dim: 0 normal, 1 darkened */
 void g_image(void *tex, float x, float y, float w, float h, int dim);
+/* the part (u0,v0)-(u1,v1) of an image, as fractions of its size, drawn at x,y,w,h with an opacity */
+void g_image_part(void *tex, float u0, float v0, float u1, float v1, float x, float y, float w, float h, float alpha);
 #endif

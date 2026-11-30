@@ -35,6 +35,14 @@ def frame(path):
                     for j in range(s.height):
                         r, g, b_, al = px[i, j]; px[i, j] = (r * 35 // 100 + 26, g * 35 // 100 + 26, b_ * 35 // 100 + 26, al)
             layer.paste(s, (int(x), int(y)), s)
+        elif p[0] == 'J':
+            tid, tw, th = map(int, p[1:4]); u0, v0, u1, v1, x, y, w, h, al = map(float, p[4:13])
+            raw = open(f'/tmp/gfxrec/{tid}.rgba', 'rb').read()
+            s = Image.frombytes('RGBA', (tw, th), raw).crop((int(u0 * tw), int(v0 * th), max(int(u1 * tw), int(u0 * tw) + 1), max(int(v1 * th), int(v0 * th) + 1)))
+            s = s.resize((max(int(w), 1), max(int(h), 1)), Image.BILINEAR)
+            if al < 1:
+                a = s.getchannel('A').point(lambda v: int(v * al)); s.putalpha(a)
+            layer.paste(s, (int(x), int(y)), s)
         scr[cur] = Image.alpha_composite(img, layer)
     out = Image.new('RGB', (400, 488), (70, 70, 70))
     out.paste(scr[0].convert('RGB'), (0, 0)); out.paste(scr[1].convert('RGB'), (40, 248))

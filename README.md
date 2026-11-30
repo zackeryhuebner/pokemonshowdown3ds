@@ -37,11 +37,14 @@ session, and picks the last format you played with the team you last used for it
   scenes for newer ones. Settings > Background picks one or leaves it Random.
 - Animated pixel sprites (the website's gen 5 animated set); Pokemon without an
   animation use a still pixel sprite.
-- Move effects like the website's: bursts, beams, orbs, bolts, falling rocks,
-  shaking for Ground moves, sparkles for status moves, a flash on critical and
-  super-effective hits.
-- Stat changes, Substitute, weather, terrain, Trick Room, hazards and screens are
-  drawn on the field; each side's revealed team is shown as icons.
+- The website's own move animations, for every move: the same effect images moving the
+  same way, the Pokemon lunging and recoiling, background flashes and Earthquake's shake.
+  Switch-ins come out of a Poke Ball, fainted Pokemon drop away, and burn, poison,
+  confusion, Leech Seed and healing have their animations too.
+- The field is laid out like the website's battle, so the animations line up: weather
+  and terrain as the website's layers, Stealth Rock, Spikes, Toxic Spikes and Sticky Web
+  where it puts them, screens as tinted panels, and a Pokemon behind its Substitute doll.
+- Stat changes are shown as chips; each side's revealed team is shown as icons.
 - The battle log is colored like the website's.
 
 ## Battle the CPU (offline)
@@ -109,6 +112,11 @@ The offline battle engine in `romfs/sim/` is generated from a built Pokemon Show
 bytecode with `tools/simc.c` (build command at the top of the file) and `simc romfs/sim`.
 QuickJS itself is in `source/quickjs/` (quickjs-ng, MIT; version in `VERSION`).
 
+`romfs/anims.bin` holds the website's move animations, recorded from the Showdown client's
+source: `node tools/gen-anims.js <pokemon-showdown-client> <Pokemon-Showdown> romfs/anims.bin`
+(the second folder only lends its esbuild). `test/anim_shots.c` draws chosen moments of
+chosen animations for checking them with `test/render.py`.
+
 PC tests (need a local Showdown server on port 8000 with `noguestsecurity`):
 - `test/host.c`: builds a team through the teambuilder's buttons, checks it with the
   server, runs the friends / messages / challenge-from-a-conversation / watching flow
@@ -124,7 +132,8 @@ PC tests (need a local Showdown server on port 8000 with `noguestsecurity`):
 
 ## License
 MIT (see LICENSE). Move, Pokemon and type data and the offline battle engine come from
-Pokemon Showdown (MIT, see LICENSE-pokemon-showdown). QuickJS is MIT (source/quickjs/LICENSE). Sprites, backgrounds, music and cries are
+Pokemon Showdown (MIT, see LICENSE-pokemon-showdown); the move animations come from its
+client's battle animation code (MIT). QuickJS is MIT (source/quickjs/LICENSE). Sprites, backgrounds, music and cries are
 not included: the app downloads them from play.pokemonshowdown.com when needed.
 
 Not affiliated with Smogon, Nintendo or The Pokemon Company.

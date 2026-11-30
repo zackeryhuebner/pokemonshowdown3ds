@@ -12,7 +12,7 @@
 #include "gfx.h"
 #include "ps.h"
 
-#define SLOTS 72          /* images kept in memory */
+#define SLOTS 128         /* images kept in memory */
 #define ANIM_SLOTS 10     /* of which animated */
 #define PARALLEL 2
 #define MAX_FILE (1024 * 1024)
@@ -164,6 +164,19 @@ static uint16_t to5551(const unsigned char *c) {
 }
 
 /* every frame composited onto the full canvas, as RGBA5551 */
+static void release(Slot *s);
+/* textures live in the small linear heap: when one can't be made, drop the image unused longest */
+static bool make_room(const Slot *keep) {
+	Slot *old = NULL;
+	for (int i = 0; i < SLOTS; i++) {
+		Slot *t = &slots[i];
+		if (t != keep && t->state == READY && t->sprite.tex && t->used < frame_no && (!old || t->used < old->used)) old = t;
+	}
+	if (!old) return false;
+	release(old);
+	return true;
+}
+
 static bool decode_gif(Slot *s, const unsigned char *data, size_t len) {
 	Mem m = {data, len, 0};
 	int err = 0;
@@ -209,9 +222,10 @@ static bool decode_gif(Slot *s, const unsigned char *data, size_t len) {
 	s->nframes = n;
 	s->frame = 0;
 	s->next = 0;
-	s->sprite.w = w;
-	s->sprite.h = h;
+	s->sprite.w = s->sprite.full_w = w;
+	s->sprite.h = s->sprite.full_h = h;
 	s->sprite.tex = g_tex_create16(w, h);
+	for (int k = 0; !s->sprite.tex && k < 16 && make_room(s); k++) s->sprite.tex = g_tex_create16(w, h);
 	if (!s->sprite.tex) { free(s->frames); s->frames = NULL; return false; }
 	g_tex_update16(s->sprite.tex, s->frames, w, h);
 	return true;
@@ -246,11 +260,14 @@ static bool decode(Slot *s, const char *name, const unsigned char *data, size_t 
 	int w = 0, h = 0;
 	unsigned char *px = ext && !strcmp(ext, ".jpg") ? decode_jpg(data, len, &w, &h) : decode_png(data, len, &w, &h);
 	if (!px) return false;
+	s->sprite.full_w = w;
+	s->sprite.full_h = h;
 	px = shrink(px, &w, &h);
 	if (!px) return false;
 	s->sprite.w = w;
 	s->sprite.h = h;
 	s->sprite.tex = g_tex_create(px, w, h);
+	for (int k = 0; !s->sprite.tex && k < 16 && make_room(s); k++) s->sprite.tex = g_tex_create(px, w, h);
 	free(px);
 	return s->sprite.tex != NULL;
 }
@@ -415,14 +432,38 @@ const Sprite *image_get(const char *path) {
 	return s->state == READY ? &s->sprite : NULL;
 }
 
+#define PREFETCH 128
+static char prefetch[PREFETCH][64];
+static int nprefetch, prefetched;
+
+void sprites_prefetch(const char *path) {
+	if (nprefetch >= PREFETCH || strlen(path) >= sizeof prefetch[0]) return;
+	for (int i = 0; i < nprefetch; i++) if (!strcmp(prefetch[i], path)) return;
+	snprintf(prefetch[nprefetch++], sizeof prefetch[0], "%s", path);
+}
+
 void sprites_poll(void) {
 	frame_no++;
 	if (!multi) return;
 	/* one new start per frame keeps disk reads from stalling the screen */
+	bool queued = false;
 	for (int i = 0; i < SLOTS; i++) {
 		if (slots[i].state != QUEUED || !slots[i].id[0]) continue;
+		queued = true;
 		start(&slots[i]);
 		if (slots[i].state != QUEUED) break;
+	}
+	/* when nothing else is loading: the next image to keep on the SD card for later */
+	if (!active && !queued && prefetched < nprefetch) {
+		const char *path = prefetch[prefetched++];
+		char file[300];
+		struct stat st;
+		cache_path(path, file, sizeof file);
+		if (stat(file, &st) != 0 && !known_missing(path) && image_get(path) == NULL) {
+			char key[128];
+			snprintf(key, sizeof key, "f%s", path);
+			for (int i = 0; i < SLOTS; i++) if (!strcmp(slots[i].key, key)) slots[i].used = 0; /* first to go */
+		}
 	}
 	if (!active) return;
 	int running, left;
