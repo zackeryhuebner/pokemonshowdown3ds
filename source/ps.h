@@ -104,7 +104,8 @@ typedef struct {
 	int norder;
 } PSBattle;
 
-typedef enum { ANIM_NONE, ANIM_SWITCH, ANIM_MOVE, ANIM_DAMAGE, ANIM_HEAL, ANIM_FAINT } PSAnimKind;
+/* ANIM_REC: one of the website's recorded animations (anims.c) plays */
+typedef enum { ANIM_NONE, ANIM_SWITCH, ANIM_MOVE, ANIM_DAMAGE, ANIM_HEAL, ANIM_FAINT, ANIM_REC } PSAnimKind;
 typedef struct {
 	PSAnimKind kind;
 	int half, slot;          /* who it happens to (or the attacker) */
@@ -112,6 +113,10 @@ typedef struct {
 	uint32_t start, length;  /* ms */
 	char move[32];           /* move id for ANIM_MOVE */
 	bool spread, strong;     /* hits several targets; a super-effective or critical hit */
+	/* ANIM_REC: the recording, its arrangement, and who takes part (the user first) */
+	int rec, variant, nparts;
+	int8_t part_half[4], part_slot[4];
+	uint16_t rec_length;     /* the recording's own length, before the speed setting */
 } PSAnim;
 
 /* things the sound layer reacts to */

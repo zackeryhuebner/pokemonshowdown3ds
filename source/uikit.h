@@ -42,6 +42,8 @@ void upper(char *s);
 
 /* battle top screen (field.c) */
 void field_draw(UI *ui, PSClient *c);
+/* fetches the images move animations use, ahead of time */
+void field_prefetch(void);
 void log_draw(const PSClient *c, float y, float bottom, float px, float x, float w);
 void inspect_draw(UI *ui, PSClient *c);
 void field_background(const Settings *s, const PSBattle *b, char *out, size_t n);

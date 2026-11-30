@@ -52,13 +52,22 @@ void g_tex_update16(void *tex, const uint16_t *src, int w, int h) {
 void g_tri(float x1, float y1, float x2, float y2, float x3, float y3, uint32_t c) {
 	if (gfxrec_out) fprintf(gfxrec_out, "P %g %g %g %g %g %g %08x\n", x1, y1, x2, y2, x3, y3, c);
 }
-void g_image(void *tex, float x, float y, float w, float h, int dim) {
-	Tex *t = tex;
+static void save_px(Tex *t) {
 	if (gfxrec_out && t->px && t->dirty) { /* a 16-bit texture: save the pixels it has now */
 		char path[64];
 		snprintf(path, sizeof path, "/tmp/gfxrec/%d.rgba", t->id);
 		FILE *f = fopen(path, "wb");
 		if (f) { fwrite(t->px, 4, (size_t)t->w * t->h, f); fclose(f); t->dirty = false; }
 	}
+}
+void g_image(void *tex, float x, float y, float w, float h, int dim) {
+	Tex *t = tex;
+	save_px(t);
 	if (gfxrec_out) fprintf(gfxrec_out, "I %d %d %d %g %g %g %g %d\n", t->id, t->w, t->h, x, y, w, h, dim);
+}
+void g_image_part(void *tex, float u0, float v0, float u1, float v1, float x, float y, float w, float h, float alpha) {
+	Tex *t = tex;
+	if (w <= 0 || h <= 0 || alpha <= 0) return;
+	save_px(t);
+	if (gfxrec_out) fprintf(gfxrec_out, "J %d %d %d %g %g %g %g %g %g %g %g %g\n", t->id, t->w, t->h, u0, v0, u1, v1, x, y, w, h, alpha);
 }

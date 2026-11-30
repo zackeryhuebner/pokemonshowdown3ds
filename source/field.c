@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "anims.h"
 #include "dex.h"
 #include "sprites.h"
 #include "uikit.h"
@@ -85,31 +86,52 @@ void field_background(const Settings *s, const PSBattle *b, char *out, size_t n)
 	snprintf(out, n, "%s", p);
 }
 
-/* ---------------- layout ---------------- */
+/* ---------------- the scene, laid out like the website's ---------------- */
 
-/* position of one field slot: the player's half is drawn near the viewer */
-static void sprite_spot(bool mine, int letter, int per, float *x, float *y, float *size) {
-	if (per == 1) {
-		*size = mine ? 118 : 104;
-		*x = mine ? 62 : 236;
-		*y = mine ? 82 : 22;
-	} else if (per == 2) {
-		*size = mine ? 96 : 84;
-		/* the opposing side is mirrored: its first slot stands on the right */
-		*x = mine ? 66 + (float)letter * 84 : 272 - (float)letter * 72;
-		*y = mine ? 94 + (float)letter * 8 : 30 + (float)(1 - letter) * 8;
-	} else {
-		*size = mine ? 76 : 68;
-		*x = mine ? 68 + (float)letter * 64 : 286 - (float)letter * 52;
-		*y = mine ? 112 : 38;
-	}
+/* The website's battle is a 640x360 frame; the field here shows its rows 56-341 at 5/8 scale,
+   which is everything that's drawn there apart from a strip of sky. Pokemon, effects, hazards and
+   weather all use the website's own geometry (anims.c), so its animations line up. */
+#define WEB_K 0.625f
+#define WEB_Y0 56.0f
+#define WEB_BOTTOM (WEB_Y0 + (FIELD_BOTTOM - FIELD_TOP) / WEB_K)
+static float wx(float l) { return l * WEB_K; }
+static float wy(float t) { return FIELD_TOP + (t - WEB_Y0) * WEB_K; }
+
+static uint32_t with_alpha(uint32_t c, float a) {
+	if (a < 0) a = 0;
+	if (a > 1) a = 1;
+	return (c & 0xFFFFFF00u) | (uint32_t)((float)(c & 0xFF) * a);
 }
 
-static void spot_center(bool mine, int letter, int per, float *cx, float *cy) {
-	float x, y, s;
-	sprite_spot(mine, letter, per, &x, &y, &s);
-	*cx = x + s / 2;
-	*cy = y + s * 0.62f;
+/* an image at a rectangle of the frame */
+static void web_image(const Sprite *s, AnimRect r) {
+	if (!s || r.width < 1 || r.height < 1 || r.opacity <= 0.004f) return;
+	g_image_part(s->tex, 0, 0, 1, 1, wx(r.left), wy(r.top), r.width * WEB_K, r.height * WEB_K, r.opacity);
+}
+
+/* a 700x500 layer whose top-left is at (left, top) of the frame, as much of it as the field shows */
+static void web_layer(const Sprite *s, float left, float top, float alpha, float y_shift) {
+	if (!s || alpha <= 0.004f) return;
+	float ow = (float)(s->full_w ? s->full_w : s->w), oh = (float)(s->full_h ? s->full_h : s->h);
+	float y0 = WEB_Y0 + y_shift, y1 = WEB_BOTTOM;          /* frame rows to draw */
+	float iy0 = y0 - top, iy1 = y1 - top, ix0 = -left, ix1 = 640 - left;
+	if (iy0 < 0) { y0 -= iy0; iy0 = 0; }
+	if (iy1 > oh) { y1 -= iy1 - oh; iy1 = oh; }
+	if (ix1 > ow) ix1 = ow;
+	if (iy1 <= iy0 || ix1 <= ix0) return;
+	g_image_part(s->tex, ix0 / ow, iy0 / oh, ix1 / ow, iy1 / oh, wx(0), wy(y0), (ix1 - ix0) * WEB_K, (y1 - y0) * WEB_K, alpha);
+}
+
+/* the 640x360 frame, from row 56 down: where full-frame colors and gradients go */
+static void web_fill(uint32_t color, float alpha) { g_rect(0, FIELD_TOP, TOP_W, FIELD_BOTTOM - FIELD_TOP, with_alpha(color, alpha)); }
+
+static float anim_time(const PSClient *c) {
+	const PSAnim *a = &c->anim;
+	if (a->kind == ANIM_NONE || !a->length) return -1;
+	uint32_t now = ps_now_ms();
+	if ((int32_t)(now - a->start) < 0 || now - a->start >= a->length) return -1;
+	/* the recordings run in their own time; the speed setting stretches them */
+	return (float)(now - a->start) * (a->kind == ANIM_REC ? (float)a->rec_length / (float)a->length : 1.0f);
 }
 
 static float progress(const PSAnim *a) {
@@ -120,163 +142,89 @@ static float progress(const PSAnim *a) {
 	return p >= 1 ? -1 : p;
 }
 
-/* offset and visibility of a Pokemon while an animation plays */
-static bool anim_pose(const PSClient *c, int half, int slot, bool mine, float size, float *dx, float *dy, int *dim) {
-	*dx = *dy = 0;
-	*dim = 0;
+/* the playing recording, if any */
+static const AnimRec *playing(const PSClient *c, float *t) {
+	if (c->anim.kind != ANIM_REC) return NULL;
+	*t = anim_time(c);
+	return *t >= 0 ? anims_get(c->anim.rec, (AnimVariant)c->anim.variant) : NULL;
+}
+
+/* which participant of the playing recording a field slot is, or -1 */
+static int part_of(const PSClient *c, int half, int slot) {
 	const PSAnim *a = &c->anim;
-	float p = progress(a);
-	if (p < 0) return false;
-	float dir = mine ? 1.0f : -1.0f;
-	MoveInfo mi = {0};
-	if (a->kind == ANIM_MOVE && a->half == half && a->slot == slot) {
-		bool physical = dex_move(a->move, c->battle.gen, &mi) && mi.cat == 'P';
-		float reach = physical ? 0.30f : 0.08f;          /* specials just lean in */
-		float k = p < 0.45f ? p / 0.45f : p < 0.6f ? 1 : (1 - p) / 0.4f;
-		*dx = dir * k * size * reach;
-		*dy = -dir * k * size * reach * 0.4f;
-	} else if (a->half != half || a->slot != slot) return false;
-	else if (a->kind == ANIM_SWITCH) {
-		float k = 1 - p;
-		*dx = -dir * k * k * 140;
-	} else if (a->kind == ANIM_DAMAGE) {
-		float amp = a->strong ? 7 : 4;
-		*dx = (float)((int)(p * 14) % 2 ? amp : -amp) * (1 - p);
-		*dim = p < 0.5f && (int)(p * 10) % 2;
-	} else if (a->kind == ANIM_HEAL) {
-		*dy = -5 * (p < 0.5f ? p : 1 - p);
-	} else if (a->kind == ANIM_FAINT) {
-		*dy = p * size * 0.6f;
-		*dim = 1;
-		return true;                             /* still drawn while it falls */
-	}
-	return false;
+	if (a->kind != ANIM_REC) return -1;
+	for (int i = 0; i < a->nparts && i < 4; i++) if (a->part_half[i] == half && a->part_slot[i] == slot) return i;
+	return -1;
 }
 
-/* ---------------- move effects ---------------- */
+typedef struct { const Sprite *img, *sub; float w, h, yoff; } Look;
 
-static uint32_t with_alpha(uint32_t c, float a) {
-	if (a < 0) a = 0;
-	if (a > 1) a = 1;
-	return (c & 0xFFFFFF00u) | (uint32_t)(a * 255.0f);
+static Look look_of(const PSMon *m, bool far) {
+	Look l = {sprite_get_animated(m->species, !far, m->shiny), NULL, 96, 96, 0};
+	if (l.img) { l.w = (float)l.img->w; l.h = (float)l.img->h; }
+	if (m->dynamax) { l.w *= 2; l.h *= 2; l.yoff = -22; }  /* as the website draws it */
+	if (m->substitute) l.sub = image_get(far ? "sprites/substitutes/gen5/substitute.png" : "sprites/substitutes/gen5-back/substitute.png");
+	return l;
 }
 
-static uint32_t lighter(uint32_t c) { return pale(c, 45); }
-
-static void burst(float cx, float cy, float r, uint32_t color, float alpha) {
-	/* an eight-pointed star */
-	for (int i = 0; i < 8; i++) {
-		float a = (float)i * 0.785f, b = a + 0.2f, d = a - 0.2f;
-		float len = i % 2 ? r : r * 0.6f;
-		g_tri(cx, cy, cx + cosf(b) * r * 0.25f, cy + sinf(b) * r * 0.25f, cx + cosf(a) * len, cy + sinf(a) * len, with_alpha(color, alpha));
-		g_tri(cx, cy, cx + cosf(d) * r * 0.25f, cy + sinf(d) * r * 0.25f, cx + cosf(a) * len, cy + sinf(a) * len, with_alpha(color, alpha));
-	}
-	g_ellipse(cx - r * 0.3f, cy - r * 0.3f, r * 0.6f, r * 0.6f, with_alpha(0xFFFFFFFF, alpha * 0.8f));
-}
-
-static void orb(float x, float y, float r, uint32_t color, float alpha) {
-	g_ellipse(x - r * 1.6f, y - r * 1.6f, r * 3.2f, r * 3.2f, with_alpha(color, alpha * 0.35f));
-	g_ellipse(x - r, y - r, r * 2, r * 2, with_alpha(color, alpha));
-	g_ellipse(x - r * 0.45f, y - r * 0.45f, r * 0.9f, r * 0.9f, with_alpha(0xFFFFFFFF, alpha));
-}
-
-static void beam(float x1, float y1, float x2, float y2, float width, uint32_t color, float alpha) {
-	float dx = x2 - x1, dy = y2 - y1, len = sqrtf(dx * dx + dy * dy);
-	if (len < 1) return;
-	float nx = -dy / len * width / 2, ny = dx / len * width / 2;
-	uint32_t c = with_alpha(color, alpha);
-	g_tri(x1 + nx, y1 + ny, x1 - nx, y1 - ny, x2 + nx, y2 + ny, c);
-	g_tri(x1 - nx, y1 - ny, x2 - nx, y2 - ny, x2 + nx, y2 + ny, c);
-	nx *= 0.35f;
-	ny *= 0.35f;
-	c = with_alpha(0xFFFFFFFF, alpha);
-	g_tri(x1 + nx, y1 + ny, x1 - nx, y1 - ny, x2 + nx, y2 + ny, c);
-	g_tri(x1 - nx, y1 - ny, x2 - nx, y2 - ny, x2 + nx, y2 + ny, c);
-}
-
-static void bolt(float x, float top, float bottom, uint32_t color, float alpha) {
-	float y = top, px = x;
-	for (int i = 0; i < 6 && y < bottom; i++) {
-		float ny = y + (bottom - top) / 6, nx = x + (i % 2 ? 8.0f : -8.0f);
-		beam(px, y, nx, ny, 5, color, alpha);
-		px = nx;
-		y = ny;
-	}
-}
-
-static float shake_x, shake_y; /* the whole field shakes on big hits */
-
-static void move_effect(const PSClient *c, int me, int per) {
+/* everyone's place in the scene, for the recording's participants */
+static void parts_of(const PSClient *c, int me, int per, AnimPart *parts) {
 	const PSAnim *a = &c->anim;
-	float p = progress(a);
-	if (p < 0 || a->kind != ANIM_MOVE || !a->move[0]) return;
-	int i = dex_find_move(a->move);
-	TBMoveInfo m;
-	if (i < 0) return;
-	dex_move_at(i, &m);
-	uint32_t col = type_color(m.type), light = lighter(col);
-	bool mine = a->half == me;
-	float ax, ay, tx, ty;
-	spot_center(mine, a->slot, per, &ax, &ay);
-	/* the target, or the middle of the other side for spread moves and moves with no target */
-	bool has_target = a->target_half >= 0 && !(a->target_half == a->half && a->target_slot == a->slot);
-	if (has_target) spot_center(a->target_half == me, a->target_slot, per, &tx, &ty);
-	else { spot_center(!mine, per / 2, per, &tx, &ty); }
-	char id[40];
-	snprintf(id, sizeof id, "%s", m.id);
-	bool is_beam = strstr(id, "beam") || strstr(id, "ray") || strstr(id, "cannon") || strstr(id, "laser") || strstr(id, "pulse");
+	for (int i = 0; i < 4; i++) {
+		int h = i < a->nparts ? a->part_half[i] : !me, k = i < a->nparts ? a->part_slot[i] : 0;
+		bool far = h != me;
+		anims_place(far, k, per, &parts[i].x, &parts[i].y, &parts[i].z);
+		parts[i].w = parts[i].h = 96;
+		if (k >= 0 && k < PS_SLOTS && c->battle.field[h][k].species[0]) {
+			Look l = look_of(&c->battle.field[h][k], far);
+			parts[i].w = l.w;
+			parts[i].h = l.h;
+		}
+	}
+}
 
-	if (m.cat == '-') {
-		/* status moves: rings of sparkles on the user, then on the target if it's someone else */
-		float cx = has_target && p > 0.5f ? tx : ax, cy = has_target && p > 0.5f ? ty : ay;
-		float q = has_target ? fmodf(p * 2, 1) : p;
-		for (int k = 0; k < 8; k++) {
-			float ang = (float)k * 0.785f + q * 3.0f, r = 14 + q * 22;
-			g_ellipse(cx + cosf(ang) * r - 3, cy + sinf(ang) * r * 0.7f - 3, 6, 6, with_alpha(k % 2 ? light : col, 1 - q));
+static void mon_image(const PSMon *m, const Look *l, AnimRect r, bool far) {
+	if (l->img) { web_image(l->img, r); return; }
+	if (r.opacity < 0.3f) return;
+	float cx = wx(r.left + r.width / 2), cy = wy(r.top + r.height / 2);
+	g_ellipse(cx - 20, cy - 20, 40, 40, 0xA8A87880);
+	fit(cx, cy - 6, 11, 80, BLACK, ALIGN_CENTER, m->species);
+	(void)far;
+}
+
+/* one Pokemon: at rest, or wherever the playing animation puts it; behind its substitute */
+static void draw_mon(const PSClient *c, int me, int per, int half, int slot, const AnimPart *parts, const AnimRec *rec, float t) {
+	const PSMon *m = &c->battle.field[half][slot];
+	if (!m->species[0]) return;
+	bool far = half != me;
+	Look l = look_of(m, far);
+	float x, y, z;
+	anims_place(far, slot, per, &x, &y, &z);
+	AnimRect rest = anims_pos(x, y, z, 1, 1, 1, 1, l.w, l.h, l.yoff, true), r = rest;
+	int p = part_of(c, half, slot);
+	bool moved = rec && p >= 0 && anims_mon(rec, p, parts, t, &r);
+	if (moved && l.yoff) r.top -= floorf(-l.yoff * 2 * (r.height / l.h) / 2); /* the recordings don't know the dynamax lift */
+	if (ps_fainted(m->condition) && !moved) return;
+	if (!m->substitute) { mon_image(m, &l, r, far); return; }
+	/* with a substitute: the Pokemon waits behind it, faded, and steps out to use a move */
+	bool user = moved && p == 0 && c->anim.rec >= 0 && !strchr(anims_name(c->anim.rec), ':');
+	float bz = z + (far ? 30.0f : -30.0f), sx = x + (far ? -50.0f : 50.0f);
+	Look sub = l;
+	sub.img = l.sub;
+	if (l.sub) { sub.w = (float)l.sub->w; sub.h = (float)l.sub->h; }
+	sub.yoff = 0;
+	if (user) {
+		mon_image(m, &sub, anims_pos(sx, y, z, 1, 1, 1, 0.5f, sub.w, sub.h, 0, true), far);
+		mon_image(m, &l, r, far);
+	} else {
+		mon_image(m, &l, anims_pos(x, y, bz, 1, 1, 1, 0.3f, l.w, l.h, l.yoff, true), far);
+		AnimRect sr = anims_pos(x, y, z, 1, 1, 1, 1, sub.w, sub.h, 0, true);
+		if (moved) { /* the animation moves the doll instead */
+			sr.left += r.left - rest.left + (rest.width - r.width) / 2;
+			sr.top += r.top - rest.top + (rest.height - r.height) / 2;
+			sr.opacity = r.opacity;
 		}
-		return;
-	}
-	if (!strcmp(m.type, "Electric")) {
-		if (p > 0.2f && p < 0.8f) {
-			bolt(tx, FIELD_TOP, ty, light, 1 - fabsf(p - 0.5f) * 2);
-			if (a->spread) for (int k = 0; k < per; k++) { float x, y; spot_center(!mine, k, per, &x, &y); bolt(x, FIELD_TOP, y, light, 0.7f); }
-		}
-	} else if (!strcmp(m.type, "Ground") && m.cat == 'P') {
-		if (p > 0.3f) {
-			shake_x = sinf(p * 60) * 5 * (1 - p);
-			for (int k = 0; k < 6; k++) g_ellipse(tx - 40 + k * 14, ty + 18 - (p - 0.3f) * 30 * (k % 3 + 1), 10, 8, with_alpha(0xA08050FF, 1 - p));
-		}
-	} else if (!strcmp(m.type, "Rock") && m.cat == 'P') {
-		for (int k = 0; k < 4; k++) {
-			float fall = (p - k * 0.1f) / 0.5f;
-			if (fall < 0 || fall > 1.2f) continue;
-			float x = tx - 24 + k * 16, y = FIELD_TOP + (ty - FIELD_TOP) * (fall > 1 ? 1 : fall);
-			g_tri(x, y - 10, x - 9, y + 6, x + 9, y + 6, with_alpha(0x8A7A60FF, 1.2f - fall));
-		}
-	} else if (m.cat == 'S') {
-		if (is_beam && p > 0.1f && p < 0.65f) {
-			float grow = (p - 0.1f) / 0.25f;
-			if (grow > 1) grow = 1;
-			beam(ax, ay, ax + (tx - ax) * grow, ay + (ty - ay) * grow, 12, col, p < 0.5f ? 0.9f : (0.65f - p) / 0.15f);
-		} else if (!is_beam && p > 0.1f && p < 0.6f) {
-			float t = (p - 0.1f) / 0.5f;
-			for (int k = 3; k >= 0; k--) {
-				float tt = t - (float)k * 0.07f;
-				if (tt < 0) continue;
-				orb(ax + (tx - ax) * tt, ay + (ty - ay) * tt - sinf(tt * 3.14f) * 14, 7 - (float)k * 1.4f, col, 1 - (float)k * 0.2f);
-			}
-		}
-	}
-	/* the hit itself */
-	if (p > 0.55f && p < 0.95f) {
-		float q = (p - 0.55f) / 0.4f;
-		if (a->spread) {
-			for (int k = 0; k < per; k++) {
-				float x, y;
-				spot_center(!mine, k, per, &x, &y);
-				burst(x, y, 12 + q * 22, col, 1 - q);
-			}
-		} else burst(tx, ty, 12 + q * 24, col, 1 - q);
+		mon_image(m, &sub, sr, far);
 	}
 }
 
@@ -284,64 +232,175 @@ static void move_effect(const PSClient *c, int me, int per) {
 
 static bool has(const char *a, const char *b) { return strstr(a, b) != NULL; }
 
-static void weather_overlay(const PSBattle *b) {
-	float t = (float)(ps_now_ms() % 100000) / 1000.0f;
-	const char *w = b->weather;
-	if (has(w, "Rain") || has(w, "Primordial")) {
-		g_rect(0, FIELD_TOP, TOP_W, FIELD_BOTTOM - FIELD_TOP, 0x30509038);
-		for (int k = 0; k < 40; k++) {
-			float x = fmodf((float)(k * 53) + t * 160, 440) - 20, y = FIELD_TOP + fmodf((float)(k * 37) + t * 300, 178);
-			g_tri(x, y, x + 1.5f, y, x - 4, y + 12, 0xB0C8F0B0);
-		}
-	} else if (has(w, "Sun") || has(w, "Desolate")) {
-		g_rect(0, FIELD_TOP, TOP_W, FIELD_BOTTOM - FIELD_TOP, 0xFFC84022);
-		g_ellipse(330, FIELD_TOP - 40, 120, 120, 0xFFF0A040);
-	} else if (has(w, "Sand")) {
-		g_rect(0, FIELD_TOP, TOP_W, FIELD_BOTTOM - FIELD_TOP, 0xC8A05038);
-		for (int k = 0; k < 50; k++) {
-			float x = fmodf((float)(k * 71) + t * 220, 420) - 10, y = FIELD_TOP + fmodf((float)(k * 29) + t * 25, 178);
-			g_ellipse(x, y, 3, 2, 0xE0C080C0);
-		}
-	} else if (has(w, "Hail") || has(w, "Snow")) {
-		g_rect(0, FIELD_TOP, TOP_W, FIELD_BOTTOM - FIELD_TOP, 0xD0E8FF28);
-		for (int k = 0; k < 40; k++) {
-			float x = fmodf((float)(k * 61) + t * 30, 410), y = FIELD_TOP + fmodf((float)(k * 43) + t * 60, 178);
-			g_ellipse(x, y, 4, 4, 0xFFFFFFD0);
-		}
+/* the website's weather and terrain layers: an image and a color, by condition */
+static const char *weather_image(const char *w, uint32_t *color, float *alpha) {
+	char id[32];
+	ps_toid(w, id, sizeof id);
+	*alpha = 0.5f;
+	if (!strcmp(id, "desolateland") || !strcmp(id, "primordialsea") || !strcmp(id, "deltastream")) *alpha = 0.9f;
+	if (has(id, "sun") || !strcmp(id, "desolateland")) { *color = 0xFFEEBBFF; return "fx/weather-sunnyday.jpg"; }
+	if (has(id, "rain") || !strcmp(id, "primordialsea")) { *color = 0x99BBFFFF; return "fx/weather-raindance.jpg"; }
+	if (has(id, "sand")) { *color = 0xE6E0ACFF; return "fx/weather-sandstorm.png"; }
+	if (has(id, "hail") || has(id, "snow")) { *color = 0xAADDEEFF; return "fx/weather-hail.png"; }
+	if (!strcmp(id, "deltastream")) { *color = 0xAAAAAAFF; return "fx/weather-strongwind.png"; }
+	return NULL;
+}
+
+static const char *terrain_image(const char *f, uint32_t *color) {
+	char id[32];
+	ps_toid(f, id, sizeof id);
+	static const struct { const char *id, *path; uint32_t color; } T[] = {
+		{"mistyterrain", "fx/weather-mistyterrain.png", 0xEEAACCFF}, {"electricterrain", "fx/weather-electricterrain.png", 0xEEEEAAFF},
+		{"grassyterrain", "fx/weather-grassyterrain.png", 0xCCEEAAFF}, {"psychicterrain", "fx/weather-psychicterrain.png", 0xCCAAEEFF},
+		{"gravity", "fx/weather-gravity.png", 0xDDAAEEFF}, {"magicroom", "fx/weather-magicroom.png", 0xDDAAEEFF},
+		{"trickroom", "fx/weather-trickroom.png", 0xDDAAEEFF}, {"wonderroom", "fx/weather-wonderroom.png", 0xDDAAEEFF},
+	};
+	for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(id, T[i].id)) { *color = T[i].color; return T[i].path; }
+	return NULL;
+}
+
+/* changes fade in like the website's: weather over 300 ms, terrain rising into place over 400 ms */
+static char shown_weather[24], shown_terrain[24];
+static uint32_t weather_at, terrain_at;
+
+static void weather_layers(const PSBattle *b) {
+	uint32_t now = ps_now_ms();
+	const char *terrain = b->nfields ? b->fields[b->nfields - 1] : "";
+	if (strcmp(shown_weather, b->weather)) { snprintf(shown_weather, sizeof shown_weather, "%s", b->weather); weather_at = now; }
+	if (strcmp(shown_terrain, terrain)) { snprintf(shown_terrain, sizeof shown_terrain, "%s", terrain); terrain_at = now; }
+	uint32_t color;
+	float alpha;
+	const char *path = terrain_image(terrain, &color);
+	if (path) {
+		float k = (float)(now - terrain_at) / 400.0f;
+		if (k > 1) k = 1;
+		float lift = (1 - k) * (WEB_BOTTOM - WEB_Y0);
+		g_rect(0, wy(WEB_Y0 + lift), TOP_W, (WEB_BOTTOM - WEB_Y0 - lift) * WEB_K, with_alpha(color, k));
+		web_layer(image_get(path), 0, lift, k, lift);
 	}
-	for (int i = 0; i < b->nfields; i++) {
-		const char *f = b->fields[i];
-		uint32_t c = has(f, "Electric") ? 0xF0D03040 : has(f, "Grassy") ? 0x50C05040 : has(f, "Misty") ? 0xF0A0D040 :
-			has(f, "Psychic") ? 0xB060E040 : 0;
-		if (c) g_grad(0, 120, TOP_W, FIELD_BOTTOM - 120, c & 0xFFFFFF00u, c);
-		if (has(f, "Trick Room")) {
-			g_rect(0, FIELD_TOP, TOP_W, FIELD_BOTTOM - FIELD_TOP, 0xA060C028);
-			for (int x = 0; x < TOP_W; x += 40) g_rect((float)x, FIELD_TOP, 1, FIELD_BOTTOM - FIELD_TOP, 0xC090E060);
-		}
+	path = weather_image(b->weather, &color, &alpha);
+	if (path) {
+		float k = (float)(now - weather_at) / 300.0f;
+		if (k > 1) k = 1;
+		web_fill(color, alpha * k);
+		web_layer(image_get(path), 0, 0, alpha * k, 0);
 	}
 }
 
-/* hazards on the ground in front of a side, screens as colored walls */
-static void side_conditions(const PSBattle *b, int half, bool mine) {
-	float gx = mine ? 70 : 250, gy = mine ? 186 : 104, wx = mine ? 40 : 222, wy = mine ? 80 : 20, ww = mine ? 170 : 150, wh = mine ? 110 : 90;
+/* Reflect, Light Screen and the like: tinted panels in front of a side (BattleScene.addSideCondition) */
+static void panel(float x, float y, float z, uint32_t fill, uint32_t border) {
+	AnimRect r = anims_pos(x, y, z, 1, 1, 1, 0.3f, 100, 50, 0, false);
+	float sx = wx(r.left), sy = wy(r.top), w = r.width * WEB_K, h = r.height * WEB_K;
+	g_rect(sx, sy, w, h, with_alpha(fill, 0.3f));
+	g_rect(sx, sy, w, 1, with_alpha(border, 0.3f));
+	g_rect(sx, sy + h - 1, w, 1, with_alpha(border, 0.3f));
+	g_rect(sx, sy, 1, h, with_alpha(border, 0.3f));
+	g_rect(sx + w - 1, sy, 1, h, with_alpha(border, 0.3f));
+}
+
+static void fx_at(const char *path, float x, float y, float z, float scale, float opacity, float w, float h) {
+	web_image(image_get(path), anims_pos(x, y, z, scale, scale, scale, opacity, w, h, 0, false));
+}
+
+/* hazards and screens on one side, placed where the website puts them */
+static void side_conditions(const PSBattle *b, int half, bool far) {
+	float z = far ? 200 : 0, x = 0, y = 0;
+	float lo = far ? 1.0f : -1.0f;                 /* Side.leftof */
+	float bh = far ? 1.0f : -1.0f;                 /* Side.behind */
 	for (int s = half; s < 4; s += 2) {
 		for (int i = 0; i < b->nconditions[s]; i++) {
 			const char *c = b->conditions[s][i];
 			int layers = b->condition_layers[s][i];
 			if (has(c, "Stealth Rock")) {
-				for (int k = 0; k < 3; k++) { float x = gx + (float)k * 16; g_tri(x, gy - 9, x - 7, gy + 3, x + 7, gy + 3, 0x8C8070FF); }
+				fx_at("fx/rock1.png", x + lo * -40, y - 10, z, 0.2f, 0.5f, 64, 80);
+				fx_at("fx/rock2.png", x + lo * -20, y - 40, z, 0.2f, 0.5f, 66, 72);
+				fx_at("fx/rock1.png", x + lo * 30, y - 20, z, 0.2f, 0.5f, 64, 80);
+				fx_at("fx/rock2.png", x + lo * 10, y - 30, z, 0.2f, 0.5f, 66, 72);
+			} else if (has(c, "Steelsurge")) {
+				fx_at("fx/greenmetal1.png", x + lo * -30, y - 20, z, 0.8f, 0.5f, 45, 45);
+				fx_at("fx/greenmetal2.png", x + lo * 35, y - 15, z, 0.8f, 0.5f, 45, 45);
+				fx_at("fx/greenmetal1.png", x + lo * 50, y - 10, z, 0.8f, 0.5f, 45, 45);
 			} else if (has(c, "Toxic Spikes")) {
-				for (int k = 0; k < layers; k++) { float x = gx + 56 + (float)k * 12; g_tri(x, gy - 7, x - 5, gy + 3, x + 5, gy + 3, 0xA040C0FF); }
+				if (layers >= 1) fx_at("fx/poisoncaltrop.png", x + 5, y - 40, z, 0.3f, 1, 80, 80);
+				if (layers >= 2) fx_at("fx/poisoncaltrop.png", x - 15, y - 35, z, 0.3f, 1, 80, 80);
 			} else if (has(c, "Spikes")) {
-				for (int k = 0; k < layers; k++) { float x = gx + 84 + (float)k * 12; g_tri(x, gy - 7, x - 5, gy + 3, x + 5, gy + 3, 0x404040FF); }
-			} else if (has(c, "Sticky Web")) {
-				for (int k = 0; k < 4; k++) g_rect(gx - 10 + (float)k * 10, gy - 12, 1, 18, 0xF0F0F0C0);
-				g_rect(gx - 12, gy - 4, 42, 1, 0xF0F0F0C0);
-			} else if (has(c, "Reflect")) g_rect(wx, wy, ww, wh, 0xF080C030);
-			else if (has(c, "Light Screen")) g_rect(wx, wy, ww, wh, 0xF0E06030);
-			else if (has(c, "Aurora Veil")) g_rect(wx, wy, ww, wh, 0x80E0F030);
+				if (layers >= 1) fx_at("fx/caltrop.png", x - 25, y - 40, z, 0.3f, 1, 80, 80);
+				if (layers >= 2) fx_at("fx/caltrop.png", x + 30, y - 45, z, 0.3f, 1, 80, 80);
+				if (layers >= 3) fx_at("fx/caltrop.png", x + 50, y - 40, z, 0.3f, 1, 80, 80);
+			} else if (has(c, "Sticky Web")) fx_at("fx/web.png", x + 15, y - 35, z, 0.7f, 0.4f, 120, 122);
+			else if (has(c, "Aurora Veil")) panel(x, y, z + bh * -14, 0x88EEFFFF, 0x55BBCCFF);
+			else if (has(c, "Reflect")) panel(x, y, z + bh * -17, 0xEEEEEEFF, 0x888888FF);
+			else if (has(c, "Safeguard")) panel(x, y, z + bh * -20, 0xDD88DDFF, 0xAA66AAFF);
+			else if (has(c, "Light Screen")) panel(x, y, z + bh * -23, 0xCCCC00FF, 0xAAAA00FF);
+			else if (has(c, "Mist")) panel(x, y, z + bh * -27, 0xAACCFFFF, 0x5577CCFF);
 		}
 	}
+}
+
+/* ---------------- move animations ---------------- */
+
+/* the background flashes of the playing animation */
+static void anim_backgrounds(const AnimRec *rec, float t) {
+	for (int i = 0; i < anims_backgrounds(rec); i++) {
+		const AnimBg *bg;
+		float a;
+		if (!anims_background(rec, i, t, &bg, &a)) continue;
+		if (bg->kind == ABG_COLOR) web_fill(bg->c1, a);
+		else if (bg->kind == ABG_IMAGE) web_layer(image_get(bg->path), 0, 0, a, 0);
+		else { /* a gradient: c1 down to `stop` percent of the frame, then into c2 at the bottom */
+			float stop = wy((float)bg->stop * 3.6f), top = stop < FIELD_TOP ? FIELD_TOP : stop;
+			if (top > FIELD_TOP) g_rect(0, FIELD_TOP, TOP_W, top - FIELD_TOP, with_alpha(bg->c1, a));
+			float k = stop < FIELD_TOP ? (FIELD_TOP - stop) / (wy(360) - stop) : 0;
+			uint32_t from = bg->c1;
+			if (k > 0) { /* the part of the gradient above the field is cut off */
+				uint32_t mixc = 0;
+				for (int sh = 8; sh < 32; sh += 8) {
+					float ca = (float)((bg->c1 >> sh) & 0xFF), cb = (float)((bg->c2 >> sh) & 0xFF);
+					mixc |= (uint32_t)(ca + (cb - ca) * k) << sh;
+				}
+				from = mixc | 0xFF;
+			}
+			g_grad(0, top, TOP_W, FIELD_BOTTOM - top, with_alpha(from, a), with_alpha(bg->c2, a));
+		}
+	}
+}
+
+/* the effect images of the playing animation, over everything on the field */
+static void anim_effects(const PSClient *c, int me, int per, const AnimPart *parts, const AnimRec *rec, float t) {
+	for (int i = 0; i < anims_elements(rec); i++) {
+		AnimRect r;
+		int fx;
+		if (!anims_element(rec, i, parts, t, &r, &fx)) continue;
+		const char *path = anims_fx_path(fx);
+		if (path[0] == '@') { /* a participant's own sprite: Double Team and the like */
+			int n = path[1] - '0';
+			const PSAnim *a = &c->anim;
+			int h = n < a->nparts ? a->part_half[n] : !me, k = n < a->nparts ? a->part_slot[n] : 0;
+			if (k < 0 || k >= PS_SLOTS || !c->battle.field[h][k].species[0]) continue;
+			Look l = look_of(&c->battle.field[h][k], h != me);
+			web_image(l.img, r);
+		} else if (path[0] == '#') { /* Protect and the side-condition boxes */
+			uint32_t fill = has(path, "lightscreen") ? 0xCCCC00FF : has(path, "auroraveil") ? 0x88EEFFFF :
+				has(path, "reflect") ? 0xEEEEEEFF : has(path, "mist") ? 0xAACCFFFF : 0xDD88DDFF;
+			g_rect(wx(r.left), wy(r.top), r.width * WEB_K, r.height * WEB_K, with_alpha(fill, r.opacity));
+		} else web_image(image_get(path), r);
+	}
+	(void)per;
+}
+
+/* the images the animations use, fetched ahead of time so offline battles have them too */
+void field_prefetch(void) {
+	for (int i = 0; i < anims_fx_count(); i++) {
+		const char *p = anims_fx_path(i);
+		if (p[0] != '@' && p[0] != '#') sprites_prefetch(p);
+	}
+	static const char *const MORE[] = {"fx/weather-sunnyday.jpg", "fx/weather-raindance.jpg", "fx/weather-sandstorm.png",
+		"fx/weather-hail.png", "fx/weather-strongwind.png", "fx/weather-mistyterrain.png", "fx/weather-electricterrain.png",
+		"fx/weather-grassyterrain.png", "fx/weather-psychicterrain.png", "fx/weather-gravity.png", "fx/weather-magicroom.png",
+		"fx/weather-trickroom.png", "fx/weather-wonderroom.png", "fx/rock1.png", "fx/rock2.png", "fx/caltrop.png",
+		"fx/poisoncaltrop.png", "fx/web.png", "fx/greenmetal1.png", "fx/greenmetal2.png", "fx/pokeball.png",
+		"sprites/substitutes/gen5/substitute.png", "sprites/substitutes/gen5-back/substitute.png", "fx/bg-space.jpg"};
+	for (size_t i = 0; i < sizeof MORE / sizeof *MORE; i++) sprites_prefetch(MORE[i]);
 }
 
 /* ---------------- info boxes and badges ---------------- */
@@ -444,42 +503,27 @@ static void team_panel(const PSBattle *b, int side, float x, float y, bool icons
 
 /* ---------------- the field ---------------- */
 
-static void draw_mon_sprite(const PSMon *m, bool back, float x, float y, float size, int dim) {
-	const Sprite *s = m->substitute ? image_get(back ? "sprites/substitutes/gen5-back/substitute.png" : "sprites/substitutes/gen5/substitute.png")
-		: sprite_get_animated(m->species, back, m->shiny);
-	if (!s) {
-		g_ellipse(x + size / 4, y + size / 3, size / 2, size / 2, 0xA8A87880);
-		fit(x + size / 2, y + size / 2, 11, size, BLACK, ALIGN_CENTER, m->species);
-		return;
-	}
-	/* animated frames vary in size; keep the scale of a 96px sprite so everything matches */
-	float scale = size / 96.0f;
-	float w = (float)s->w * scale, h = (float)s->h * scale;
-	g_image(s->tex, x + (size - w) / 2, y + (size - h), w, h, dim);
-}
-
 void field_draw(UI *ui, PSClient *c) {
 	PSBattle *b = &c->battle;
 	int me = b->side >= 0 ? b->side % 2 : 0, per = ps_per_half(b);
-	shake_x = shake_y = 0;
-	if (c->anim.kind == ANIM_DAMAGE && c->anim.strong) {
-		float p = progress(&c->anim);
-		if (p >= 0) shake_x = sinf(p * 50) * 4 * (1 - p);
-	}
+	float t = 0;
+	const AnimRec *rec = playing(c, &t);
+	AnimPart parts[4];
+	parts_of(c, me, per, parts);
 
-	/* background: the website's, or a plain arena while it downloads */
+	/* the backdrop, as the website shows it: 700x500 at (-50, -90), 80% over a pale grey */
 	char bg[96];
 	field_background(&ui->settings, b, bg, sizeof bg);
+	g_rect(0, FIELD_TOP, TOP_W, FIELD_BOTTOM - FIELD_TOP, 0xCFD5DAFF);
+	float shake = rec ? anims_shake(rec, t) : 0;
 	const Sprite *back = image_get(bg);
-	if (back) {
-		float scale = TOP_W / (float)back->w, h = (float)back->h * scale;
-		g_image(back->tex, shake_x, FIELD_BOTTOM - h + (h - (FIELD_BOTTOM - FIELD_TOP)) * 0.25f, TOP_W, h, 0);
-	} else {
+	if (back) web_layer(back, -50, -90 + shake, 0.8f, 0);
+	else {
 		g_grad(0, FIELD_TOP, TOP_W, 70, 0x8FB4D8FF, 0xE8D2A8FF);
 		g_grad(0, 90, TOP_W, 108, 0xD9AE74FF, 0xB98550FF);
-		g_ellipse(206, 100, 168, 36, 0xE8C690FF);
-		g_ellipse(34, 170, 196, 44, 0xE8C690FF);
 	}
+	weather_layers(b);
+	if (rec) anim_backgrounds(rec, t);
 
 	/* HP bars slide toward the real value */
 	uint32_t now = ps_now_ms();
@@ -501,26 +545,12 @@ void field_draw(UI *ui, PSClient *c) {
 		}
 	}
 
-	side_conditions(b, !me, false);
-	for (int h = 0; h < 2; h++) {
-		int half = h ? me : !me;          /* far side first, so the near side overlaps it */
-		bool mine = half == me;
-		for (int k = 0; k < per; k++) {
-			const PSMon *m = &b->field[half][k];
-			float x, y, size, dx, dy;
-			int dim;
-			sprite_spot(mine, k, per, &x, &y, &size);
-			if (!m->species[0]) continue;
-			bool falling = anim_pose(c, half, k, mine, size, &dx, &dy, &dim);
-			if (ps_fainted(m->condition) && !falling) continue;
-			if (m->dynamax) { x -= size * 0.1f; y -= size * 0.2f; size *= 1.2f; }
-			g_ellipse(x + size * 0.18f + shake_x, y + size * 0.86f, size * 0.64f, size * 0.16f, 0x00000040);
-			draw_mon_sprite(m, mine, x + dx + shake_x, y + dy + shake_y, size, dim);
-		}
-		if (!mine) side_conditions(b, me, true);
-	}
-	weather_overlay(b);
-	move_effect(c, me, per);
+	/* far side, its hazards, then the near side's hazards and Pokemon (the website's layers) */
+	for (int k = per - 1; k >= 0; k--) draw_mon(c, me, per, !me, k, parts, rec, t);
+	side_conditions(b, !me, true);
+	side_conditions(b, me, false);
+	for (int k = 0; k < per; k++) draw_mon(c, me, per, me, k, parts, rec, t);
+
 	if (c->anim.kind == ANIM_DAMAGE && c->anim.strong) { /* a flash on super-effective and critical hits */
 		float p = progress(&c->anim);
 		if (p >= 0 && p < 0.25f) g_rect(0, FIELD_TOP, TOP_W, FIELD_BOTTOM - FIELD_TOP, with_alpha(0xFFFFFFFF, (0.25f - p) * 2));
@@ -539,11 +569,12 @@ void field_draw(UI *ui, PSClient *c) {
 			}
 		}
 	}
+	if (rec) anim_effects(c, me, per, parts, rec, t);
 	if (b->turn) {
-		char t[24];
-		uformat(t, sizeof t, "Turn %d", b->turn);
+		char tt[24];
+		uformat(tt, sizeof tt, "Turn %d", b->turn);
 		g_rect(4, 23, 58, 17, 0x00000090);
-		g_text(33, 24, 13, WHITE, ALIGN_CENTER, t);
+		g_text(33, 24, 13, WHITE, ALIGN_CENTER, tt);
 	}
 	/* player names and teams */
 	for (int s = 0; s < 4; s++) {

@@ -1,4 +1,5 @@
 #include "ps.h"
+#include "anims.h"
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -562,8 +563,95 @@ static void event(PSClient *c, PSEvent ev, const char *arg) {
 static void animate(PSClient *c, PSAnimKind kind, int half, int slot, int th, int ts, uint32_t ms) {
 	if (!c->anim_speed) return;
 	ms = ms * 100u / (uint32_t)c->anim_speed;
-	c->anim = (PSAnim){kind, half, slot, th, ts, ps_now_ms(), ms, "", false, false};
+	c->anim = (PSAnim){.kind = kind, .half = half, .slot = slot, .target_half = th, .target_slot = ts, .start = ps_now_ms(), .length = ms, .rec = -1};
 	if (ms > step_ms) step_ms = ms;
+}
+
+/* the website's own animation for something, if it has one (anims.c): who takes part as
+   half/slot pairs, the user first; a single participant, or the user twice, plays on itself */
+static bool play_rec(PSClient *c, const char *name, int n, const int *half, const int *slot) {
+	if (!c->anim_speed || n < 1) return false;
+	int id = anims_find(name);
+	if (id < 0) return false;
+	const PSBattle *b = &c->battle;
+	int me = b->side >= 0 ? b->side % 2 : 0;
+	bool near = half[0] == me;
+	AnimVariant v;
+	if (n == 1 || (n == 2 && half[1] == half[0] && slot[1] == slot[0])) { v = near ? AV_SELF_NEAR : AV_SELF_FAR; n = 1; }
+	else if (n >= 3) { v = near ? AV_SPREAD_NEAR : AV_SPREAD_FAR; n = 3; }
+	else if (half[1] != half[0]) v = near ? AV_NEAR_FAR : AV_FAR_NEAR;
+	else v = near ? AV_NEAR_ALLY : AV_FAR_ALLY;
+	int len = anims_duration(id, v);
+	if (len < 0) return false;
+	animate(c, ANIM_REC, half[0], slot[0], n > 1 ? half[1] : -1, n > 1 ? slot[1] : 0, (uint32_t)len);
+	PSAnim *a = &c->anim;
+	a->rec = id;
+	a->variant = (int)v;
+	a->nparts = n;
+	a->rec_length = (uint16_t)len;
+	for (int i = 0; i < n; i++) { a->part_half[i] = (int8_t)half[i]; a->part_slot[i] = (int8_t)slot[i]; }
+	return true;
+}
+
+/* an identifier's half and slot ("p2a: Name" or just "p2a"); false if it isn't one */
+static bool slot_of(const char *ident, int *half, int *slot) {
+	if (ident[0] != 'p' || ident[1] < '1' || ident[1] > '4' || ident[2] < 'a' || ident[2] >= 'a' + PS_SLOTS) return false;
+	*half = (ident[1] - '1') % 2;
+	*slot = ident[2] - 'a';
+	return true;
+}
+
+/* plays an animation on one Pokemon */
+static bool play_on(PSClient *c, const char *name, const char *ident) {
+	int h, k;
+	return slot_of(ident, &h, &k) && play_rec(c, name, 1, &h, &k);
+}
+
+/* the effect after "[from] ", as an id ("move: Wrap" -> "wrap"), or "" */
+static void from_id(const char *rest, char *out, size_t n) {
+	const char *f = strstr(rest, "[from] ");
+	out[0] = 0;
+	if (!f) return;
+	f += 7;
+	const char *colon = strchr(f, ':'), *bar = strchr(f, '|');
+	if (colon && (!bar || colon < bar)) f = colon + 1;
+	char buf[48];
+	snprintf(buf, sizeof buf, "%.*s", (int)strcspn(f, "|"), f);
+	ps_toid(buf, out, n);
+}
+
+/* the user, its target and, for spread moves, everyone it hit */
+static void play_move(PSClient *c, const char *user, const char *move, const char *target, const char *rest) {
+	int half[4], slot[4], n = 0;
+	if (!slot_of(user, &half[0], &slot[0])) return;
+	n = 1;
+	if (strstr(rest, "[notarget]")) return;
+	if (!slot_of(target, &half[1], &slot[1])) { half[1] = !half[0]; slot[1] = 0; } /* no target: the website aims at the foe's first slot */
+	int th = half[1], ts = slot[1];
+	n = 2;
+	const char *sp = strstr(rest, "[spread] ");
+	if (sp && sp[9] != '.') {
+		/* everyone it hit, the opposing side first: the recordings have two foes */
+		int fh[4], fs[4], nf = 0;
+		for (const char *t = sp + 9; *t && *t != '|' && nf < 4; t += strcspn(t, ",|"), t += *t == ',') {
+			if (slot_of(t, &fh[nf], &fs[nf])) nf++;
+			if (!strchr(",", *t) && *t != 'p') break;
+		}
+		n = 1;
+		for (int pass = 0; pass < 2; pass++)
+			for (int i = 0; i < nf && n < 3; i++)
+				if ((fh[i] != half[0]) == !pass) { half[n] = fh[i]; slot[n] = fs[i]; n++; }
+		if (n == 1) { half[1] = th; slot[1] = ts; n = 2; }
+	}
+	char id[40], name[48];
+	const char *anim = strstr(rest, "[anim] ");
+	if (anim) {
+		char buf[40];
+		snprintf(buf, sizeof buf, "%.*s", (int)strcspn(anim + 7, "|"), anim + 7);
+		ps_toid(buf, id, sizeof id);
+	} else ps_toid(move, id, sizeof id);
+	snprintf(name, sizeof name, "%s", id);
+	if (!play_rec(c, name, n, half, slot) && strcmp(id, "tackle")) play_rec(c, "tackle", n, half, slot);
 }
 
 static void parse_details(const char *details, char *species, size_t n, int *level, bool *shiny) {
@@ -900,7 +988,7 @@ static void battle_line(PSClient *c, const char *type, char **f, int n, const ch
 			if (*a3) COPY(p->condition, a3);
 			ps_log(c, "%s was sent out.", w);
 			event(c, PS_EV_SWITCH, p->species);
-			animate(c, ANIM_SWITCH, s % 2, a1[2] - 'a', 0, 0, 550);
+			if (!play_on(c, "fx:summon", a1)) animate(c, ANIM_SWITCH, s % 2, a1[2] - 'a', 0, 0, 550);
 		}
 	} else if (!strcmp(type, "swap")) {
 		int to = atoi(a2);
@@ -917,23 +1005,43 @@ static void battle_line(PSClient *c, const char *type, char **f, int n, const ch
 		if (p) {
 			bool hurt = atoi(a2) < atoi(p->condition) || (ps_fainted(a2) && !ps_fainted(p->condition));
 			COPY(p->condition, a2);
+			char from[32];
+			from_id(rest, from, sizeof from);
 			if (type[1] == 'd' || hurt) {
-				animate(c, ANIM_DAMAGE, s % 2, a1[2] - 'a', 0, 0, strong_next ? 650 : 500);
-				c->anim.strong = strong_next;
+				/* damage from a status or an effect has its own animation on the website */
+				const char *of = strstr(rest, "[of] ");
+				int ph[2], pk[2];
+				bool played = false;
+				if (!strcmp(from, "brn")) played = play_on(c, "status:brn", a1);
+				else if (!strcmp(from, "psn") || !strcmp(from, "tox")) played = play_on(c, "status:psn", a1);
+				else if (!strcmp(from, "curse") || !strcmp(from, "baddreams")) played = play_on(c, "status:cursed", a1);
+				else if (!strcmp(from, "confusion")) played = play_on(c, "status:confusedselfhit", a1);
+				else if (!strcmp(from, "bind") || !strcmp(from, "wrap")) played = play_on(c, "other:bound", a1);
+				else if (!strcmp(from, "leechseed") && of && slot_of(of + 5, &ph[0], &pk[0]) && slot_of(a1, &ph[1], &pk[1]))
+					played = play_rec(c, "other:leech", 2, ph, pk);
+				if (!played) {
+					animate(c, ANIM_DAMAGE, s % 2, a1[2] - 'a', 0, 0, strong_next ? 650 : 500);
+					c->anim.strong = strong_next;
+				}
 				strong_next = false;
 				if (!strstr(rest, "[from]")) event(c, PS_EV_HIT, NULL);
-			} else animate(c, ANIM_HEAL, s % 2, a1[2] - 'a', 0, 0, 400);
+			} else if (!play_on(c, "other:heal", a1)) animate(c, ANIM_HEAL, s % 2, a1[2] - 'a', 0, 0, 400);
 		}
 		ps_log(c, "%s: %s HP %s", w, type[1] == 'd' ? "lost" : "now", a2);
 	} else if (!strcmp(type, "-status") || !strcmp(type, "-curestatus")) {
 		bool cure = type[1] == 'c';
 		if (p) set_status(p, cure ? NULL : a2);
+		if (p && !cure) {
+			char st[24];
+			snprintf(st, sizeof st, "status:%s", !strcmp(a2, "tox") ? "psn" : a2);
+			if (strcmp(a2, "slp")) play_on(c, st, a1);
+		}
 		ps_log(c, "%s %s %s", w, cure ? "was cured of" : "now has", a2);
 	} else if (!strcmp(type, "faint")) {
 		if (p) {
 			COPY(p->condition, "0 fnt");
 			event(c, PS_EV_FAINT, p->species);
-			animate(c, ANIM_FAINT, s % 2, a1[2] - 'a', 0, 0, 700);
+			if (!play_on(c, "fx:faint", a1)) animate(c, ANIM_FAINT, s % 2, a1[2] - 'a', 0, 0, 700);
 		}
 		if (s >= 0) b->fainted[s]++;
 		ps_log(c, "%s fainted!", w);
@@ -942,9 +1050,12 @@ static void battle_line(PSClient *c, const char *type, char **f, int n, const ch
 		int ts = side_of(a3);
 		strong_next = false;
 		if (p && !strstr(rest, "[still]")) {
-			animate(c, ANIM_MOVE, s % 2, a1[2] - 'a', ts >= 0 ? ts % 2 : -1, ts >= 0 ? a3[2] - 'a' : 0, 750);
-			ps_toid(a2, c->anim.move, sizeof c->anim.move);
-			c->anim.spread = strstr(rest, "[spread]") != NULL;
+			play_move(c, a1, a2, a3, rest);
+			if (c->anim.kind != ANIM_REC || ps_now_ms() - c->anim.start > 50) { /* no recording: the simple version */
+				animate(c, ANIM_MOVE, s % 2, a1[2] - 'a', ts >= 0 ? ts % 2 : -1, ts >= 0 ? a3[2] - 'a' : 0, 750);
+				ps_toid(a2, c->anim.move, sizeof c->anim.move);
+				c->anim.spread = strstr(rest, "[spread]") != NULL;
+			}
 		}
 	}
 	else if (!strcmp(type, "turn")) { b->turn = atoi(a1); ps_log(c, "--- Turn %d ---", b->turn); }
@@ -956,7 +1067,23 @@ static void battle_line(PSClient *c, const char *type, char **f, int n, const ch
 	else if (!strcmp(type, "-crit")) ps_log(c, "A critical hit!");
 	else if (!strcmp(type, "-miss")) ps_log(c, "%s's attack missed.", w);
 	else if (!strcmp(type, "-fail")) ps_log(c, "But it failed.");
-	else if (!strcmp(type, "cant")) ps_log(c, "%s can't move (%s).", w, effect(a2));
+	else if (!strcmp(type, "cant")) {
+		ps_log(c, "%s can't move (%s).", w, effect(a2));
+		char id[24], name[32];
+		ps_toid(effect(a2), id, sizeof id);
+		snprintf(name, sizeof name, "status:%s", !strcmp(id, "attract") ? "attracted" : id);
+		play_on(c, name, a1);
+	}
+	else if (!strcmp(type, "-prepare")) {
+		char id[32], name[48];
+		ps_toid(a2, id, sizeof id);
+		snprintf(name, sizeof name, "%s:prepare", id);
+		int h[2], k[2];
+		if (slot_of(a1, &h[0], &k[0])) {
+			int n = slot_of(a3, &h[1], &k[1]) ? 2 : 1;
+			play_rec(c, name, n, h, k);
+		}
+	}
 	else if (!strcmp(type, "-ability")) ps_log(c, "%s's ability: %s", w, a2);
 	else if (!strcmp(type, "-item")) ps_log(c, "%s's item: %s", w, a2);
 	else if (!strcmp(type, "-enditem")) ps_log(c, "%s lost its %s.", w, a2);
@@ -976,8 +1103,14 @@ static void battle_line(PSClient *c, const char *type, char **f, int n, const ch
 			s >= 0 && b->players[s][0] ? b->players[s] : a1);
 	else if (!strcmp(type, "-start") || !strcmp(type, "-end")) {
 		if (p && !strcmp(a2, "Dynamax")) p->dynamax = type[1] == 's';
+		if (type[1] == 's' && !strcmp(effect(a2), "confusion") && !strstr(rest, "[silent]")) play_on(c, "status:confused", a1);
+		if (type[1] == 's' && !strcmp(effect(a2), "Attract")) play_on(c, "status:attracted", a1);
 		ps_log(c, "%s: %s %s.", w, effect(a2), type[1] == 's' ? "started" : "ended");
-	} else if (!strcmp(type, "-activate") || !strcmp(type, "-singleturn")) ps_log(c, "%s: %s", w, effect(a2));
+	} else if (!strcmp(type, "-activate") || !strcmp(type, "-singleturn")) {
+		ps_log(c, "%s: %s", w, effect(a2));
+		if (type[1] == 'a' && !strcmp(effect(a2), "confusion")) play_on(c, "status:confused", a1);
+		if (type[1] == 'a' && !strcmp(effect(a2), "Attract")) play_on(c, "status:attracted", a1);
+	}
 	else if (!strcmp(type, "win") || !strcmp(type, "tie")) {
 		b->ended = true;
 		b->pending = false;

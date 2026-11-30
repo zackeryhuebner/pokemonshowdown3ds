@@ -149,3 +149,16 @@ void g_image(void *tex, float x, float y, float w, float h, int dim) {
 	C2D_PlainImageTint(&tint, C2D_Color32(40, 40, 40, 255), 0.65f);
 	C2D_DrawImageAt(img, x, y, 0.5f, dim ? &tint : NULL, w / t->sub.width, h / t->sub.height);
 }
+
+void g_image_part(void *tex, float u0, float v0, float u1, float v1, float x, float y, float w, float h, float alpha) {
+	Texture *t = tex;
+	if (w <= 0 || h <= 0 || alpha <= 0) return;
+	float sw = t->sub.right - t->sub.left, sh = t->sub.top - t->sub.bottom;
+	Tex3DS_SubTexture sub = {(u16)((u1 - u0) * t->sub.width), (u16)((v1 - v0) * t->sub.height),
+		t->sub.left + u0 * sw, t->sub.top - v0 * sh, t->sub.left + u1 * sw, t->sub.top - v1 * sh};
+	if (!sub.width || !sub.height) return;
+	C2D_Image img = {&t->tex, &sub};
+	C2D_ImageTint tint;
+	C2D_AlphaImageTint(&tint, alpha > 1 ? 1 : alpha);
+	C2D_DrawImageAt(img, x, y, 0.5f, alpha < 1 ? &tint : NULL, w / sub.width, h / sub.height);
+}

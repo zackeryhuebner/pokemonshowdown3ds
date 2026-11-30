@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "anims.h"
 #include "audio.h"
 #include "audio3ds.h"
 #include "gfx3ds.h"
@@ -22,10 +23,35 @@
 #define SOC_SIZE 0x100000
 
 u32 __stacksize__ = 128 * 1024;
-/* libctru's default split gives the linear heap (textures, sound and GPU buffers) up to 32 MB and
-   the regular heap the rest: about 28 MB on an original 3DS, too little for the offline engine
-   next to everything else. Textures here need well under 16 MB, so the regular heap gets the rest. */
-u32 __ctru_linear_heap_size = 16 * 1024 * 1024;
+/* How the app's memory is split, replacing libctru's default (which gives the linear heap, for
+   textures, sound and GPU buffers, up to 32 MB, leaving the regular heap as little as 15 MB when
+   the Homebrew Launcher has less memory to give). Textures here need far less, and the regular
+   heap carries sprites, music and the offline battle engine: a quarter goes to the linear heap,
+   between 8 and 16 MB. */
+extern u32 __ctru_heap, __ctru_linear_heap, __ctru_heap_size, __ctru_linear_heap_size;
+extern char *fake_heap_start, *fake_heap_end;
+void __system_allocateHeaps(void) {
+	Handle limits = 0;
+	if (R_FAILED(svcGetResourceLimit(&limits, CUR_PROCESS_HANDLE))) svcBreak(USERBREAK_PANIC);
+	s64 max = 0, used = 0;
+	ResourceLimitType type = RESLIMIT_COMMIT;
+	svcGetResourceLimitLimitValues(&max, limits, &type, 1);
+	svcGetResourceLimitCurrentValues(&used, limits, &type, 1);
+	svcCloseHandle(limits);
+	u32 remaining = (u32)(max - used) & ~0xFFFu, linear = (remaining / 4) & ~0xFFFu;
+	if (linear < (8u << 20)) linear = 8u << 20;
+	if (linear > (16u << 20)) linear = 16u << 20;
+	if (linear > remaining / 2) linear = (remaining / 2) & ~0xFFFu;
+	__ctru_linear_heap_size = linear;
+	__ctru_heap_size = remaining - linear;
+	if (R_FAILED(svcControlMemory(&__ctru_heap, OS_HEAP_AREA_BEGIN, 0, __ctru_heap_size, MEMOP_ALLOC, MEMPERM_READ | MEMPERM_WRITE)))
+		svcBreak(USERBREAK_PANIC);
+	if (R_FAILED(svcControlMemory(&__ctru_linear_heap, 0, 0, __ctru_linear_heap_size, MEMOP_ALLOC_LINEAR, MEMPERM_READ | MEMPERM_WRITE)))
+		svcBreak(USERBREAK_PANIC);
+	mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END);
+	fake_heap_start = (char *)__ctru_heap;
+	fake_heap_end = fake_heap_start + __ctru_heap_size;
+}
 
 static PSClient client;
 static UI ui;
@@ -229,6 +255,7 @@ int main(void) {
 	ready = ready && curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
 	if (ready) {
 		sprites_init(SPRITE_URL, HOME_DIR "/sprites", CA_FILE);
+		if (anims_open("romfs:/anims.bin")) field_prefetch();
 		audio_init(HOME_DIR "/audio", SITE_URL, CA_FILE);
 		sound = audio3ds_start();
 	}

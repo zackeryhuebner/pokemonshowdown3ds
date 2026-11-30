@@ -62,7 +62,7 @@ static bool started;
 static JSRuntime *rt;
 static JSContext *ctx;
 static char base[200];
-static size_t limit, reset_above;
+static size_t limit, reset_above, active_limit;
 static int loaded_gen;
 
 static EngineEmit emit_fn;
@@ -107,23 +107,25 @@ static void take_exception(void) {
 	const char *msg = JS_ToCString(ctx, e);
 	JSValue stack = JS_GetPropertyStr(ctx, e, "stack");
 	const char *st = JS_IsUndefined(stack) ? NULL : JS_ToCString(ctx, stack);
-	char note[120] = "";
-	if (msg && strstr(msg, "out of memory")) {
+	char note[160] = "";
+	bool oom = !msg || !strcmp(msg, "null") || strstr(msg, "out of memory");
+	if (oom) {
 		/* how full things were, to tell the engine's own cap apart from the 3DS running out */
 		JSMemoryUsage u;
 		JS_ComputeMemoryUsage(rt, &u);
 		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f of %.1f MB",
-			(double)u.malloc_size / 1048576, (double)limit / 1048576);
+			(double)u.malloc_size / 1048576, (double)active_limit / 1048576);
 #ifdef __3DS__
-		struct mallinfo mi = mallinfo();   /* the whole app's heap */
-		snprintf(note + len, sizeof note - len, ", heap %.1f of %.1f MB used",
-			(double)(mi.arena - mi.fordblks) / 1048576, (double)envGetHeapSize() / 1048576);
+		struct mallinfo mi = mallinfo();   /* the whole app's heap, and the one for textures */
+		snprintf(note + len, sizeof note - len, ", heap %.1f of %.1f MB used, linear %.1f of %.1f MB free",
+			(double)(mi.arena - mi.fordblks) / 1048576, (double)envGetHeapSize() / 1048576,
+			(double)linearSpaceFree() / 1048576, (double)envGetLinearHeapSize() / 1048576);
 #else
 		(void)len;
 #endif
 	}
 	char buf[400];
-	snprintf(buf, sizeof buf, "%s%s%s%.250s", msg ? msg : "error", note, st ? "\n" : "", st ? st : "");
+	snprintf(buf, sizeof buf, "%s%s%s%.250s", oom ? "Out of memory" : msg, note, st ? "\n" : "", st ? st : "");
 	set_error(buf);
 	if (st) JS_FreeCString(ctx, st);
 	if (msg) JS_FreeCString(ctx, msg);
@@ -276,11 +278,32 @@ static int random_bytes(void *opaque, uint8_t *buf, size_t len) {
 	return 0;
 }
 
-static void *mem_calloc(void *opaque, size_t count, size_t size) { (void)opaque; return calloc(count, size); }
-static void *mem_malloc(void *opaque, size_t size) { (void)opaque; return malloc(size); }
-static void mem_free(void *opaque, void *ptr) { (void)opaque; free(ptr); }
-static void *mem_realloc(void *opaque, void *ptr, size_t size) { (void)opaque; return realloc(ptr, size); }
-static size_t mem_usable(const void *ptr) { return ptr ? malloc_usable_size((void *)ptr) : 0; }
+/* each block carries its size in front, so the memory limit counts exactly what QuickJS holds,
+   whatever the C library can tell about its blocks */
+#define HEAD 8
+static void *mem_malloc(void *opaque, size_t size) {
+	(void)opaque;
+	unsigned char *p = malloc(size + HEAD);
+	if (!p) return NULL;
+	*(size_t *)p = size;
+	return p + HEAD;
+}
+static void *mem_calloc(void *opaque, size_t count, size_t size) {
+	if (size && count > ((size_t)-1 - HEAD) / size) return NULL;
+	void *p = mem_malloc(opaque, count * size);
+	if (p) memset(p, 0, count * size);
+	return p;
+}
+static void mem_free(void *opaque, void *ptr) { (void)opaque; if (ptr) free((unsigned char *)ptr - HEAD); }
+static void *mem_realloc(void *opaque, void *ptr, size_t size) {
+	(void)opaque;
+	if (!ptr) return mem_malloc(opaque, size);
+	unsigned char *p = realloc((unsigned char *)ptr - HEAD, size + HEAD);
+	if (!p) return NULL;
+	*(size_t *)p = size;
+	return p + HEAD;
+}
+static size_t mem_usable(const void *ptr) { return ptr ? *(const size_t *)((const unsigned char *)ptr - HEAD) : 0; }
 static const JSMallocFunctions MEMORY = {mem_calloc, mem_malloc, mem_free, mem_realloc, mem_usable};
 
 static bool core_init(void) {
@@ -288,7 +311,16 @@ static bool core_init(void) {
 		.random_bytes = random_bytes};
 	rt = JS_NewRuntime3(&options);
 	if (!rt) { set_error("Not enough memory to start the battle engine."); return false; }
-	if (limit) JS_SetMemoryLimit(rt, limit);
+	active_limit = limit;
+#ifdef __3DS__
+	{   /* never more than the heap has free, keeping some for the rest of the app */
+		struct mallinfo mi = mallinfo();
+		size_t heap = envGetHeapSize(), used = (size_t)(mi.arena - mi.fordblks), reserve = 3u << 20;
+		size_t room = heap > used + reserve + (4u << 20) ? heap - used - reserve : 4u << 20;
+		if (!active_limit || active_limit > room) active_limit = room;
+	}
+#endif
+	if (active_limit) JS_SetMemoryLimit(rt, active_limit);
 	JS_SetMaxStackSize(rt, STACK_SIZE - 128 * 1024);
 	ctx = JS_NewContext(rt);
 	if (!ctx) { core_free(); set_error("Not enough memory to start the battle engine."); return false; }
