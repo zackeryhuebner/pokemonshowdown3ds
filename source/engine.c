@@ -6,10 +6,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
+#include <time.h>
+#include <malloc.h>
 #include "quickjs/quickjs.h"
-#ifndef __3DS__
-#include <stdlib.h>
-#endif
 
 #ifdef __3DS__
 #include <3ds.h>
@@ -240,8 +240,38 @@ static void core_free(void) {
 	loaded_gen = 0;
 }
 
+/* QuickJS's defaults read entropy from /dev/urandom and measure blocks with malloc_usable_size
+   only on the systems it knows. The 3DS has neither as far as QuickJS can tell: without these,
+   JS_NewRuntime fails outright there, and the memory limit can't see how much is in use. */
+static int random_bytes(void *opaque, uint8_t *buf, size_t len) {
+	(void)opaque;
+#ifdef __3DS__
+	if (R_SUCCEEDED(sslcGenerateRandomData(buf, (u32)len))) return 0;
+	uint64_t x = svcGetSystemTick() | 1;
+#else
+	static uint64_t calls;
+	uint64_t x = ((uint64_t)time(NULL) << 20 ^ (uint64_t)(uintptr_t)buf ^ ++calls * 0x9E3779B97F4A7C15ull) | 1;
+#endif
+	for (size_t i = 0; i < len; i++) {   /* xorshift64*: only seeds hash tables and Math.random */
+		x ^= x >> 12;
+		x ^= x << 25;
+		x ^= x >> 27;
+		buf[i] = (uint8_t)((x * 0x2545F4914F6CDD1Dull) >> 56);
+	}
+	return 0;
+}
+
+static void *mem_calloc(void *opaque, size_t count, size_t size) { (void)opaque; return calloc(count, size); }
+static void *mem_malloc(void *opaque, size_t size) { (void)opaque; return malloc(size); }
+static void mem_free(void *opaque, void *ptr) { (void)opaque; free(ptr); }
+static void *mem_realloc(void *opaque, void *ptr, size_t size) { (void)opaque; return realloc(ptr, size); }
+static size_t mem_usable(const void *ptr) { return ptr ? malloc_usable_size((void *)ptr) : 0; }
+static const JSMallocFunctions MEMORY = {mem_calloc, mem_malloc, mem_free, mem_realloc, mem_usable};
+
 static bool core_init(void) {
-	rt = JS_NewRuntime();
+	JSRuntimeOptions options = {.version = JS_RUNTIME_OPTIONS_VERSION, .malloc_functions = &MEMORY,
+		.random_bytes = random_bytes};
+	rt = JS_NewRuntime3(&options);
 	if (!rt) { set_error("Not enough memory to start the battle engine."); return false; }
 	if (limit) JS_SetMemoryLimit(rt, limit);
 	JS_SetMaxStackSize(rt, STACK_SIZE - 128 * 1024);
