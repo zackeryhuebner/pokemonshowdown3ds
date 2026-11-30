@@ -376,8 +376,11 @@ void offline_draw(UI *ui, PSClient *c) {
 	g_text(10, 150, 12, MUTED, ALIGN_LEFT, "CPU");
 	team_icons(ui, 1, 70, 148);
 	uformat(t, sizeof t, "%s: %s", LEVEL_NAMES[ui->off_level], LEVEL_INFO[ui->off_level]);
-	wrap(10, 184, 12, 380, TEXT, t, 2);
-	if (st == ENGINE_FAILED) wrap(10, 212, 11, 380, 0xF08080FF, engine_error(), 2);
-	else if (st == ENGINE_LOADING || engine_busy()) g_text(10, 220, 11, MUTED, ALIGN_LEFT, "Loading the battle engine...");
+	if (st == ENGINE_FAILED) {
+		wrap(10, 180, 10, 384, 0xF08080FF, engine_error(), 5); /* room for the whole report */
+	} else {
+		wrap(10, 184, 12, 380, TEXT, t, 2);
+		if (st == ENGINE_LOADING || engine_busy()) g_text(10, 220, 11, MUTED, ALIGN_LEFT, "Loading the battle engine...");
+	}
 	g_screen(1);
 }

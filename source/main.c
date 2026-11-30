@@ -333,6 +333,7 @@ int main(void) {
 	sslcExit();
 	socExit();
 	free(soc);
+	anims_close();   /* its file is on romfs: close it while romfs is still there */
 	romfsExit();
 	gfx3ds_exit();
 	acExit();
