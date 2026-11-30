@@ -1,0 +1,62 @@
+=== [gen9nationaldex] Mega and Z test ===
+
+Lopunny @ Lopunnite
+Ability: Limber
+Tera Type: Normal
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Fake Out
+- Return
+- High Jump Kick
+- Ice Punch
+
+Tapu Koko @ Electrium Z
+Ability: Electric Surge
+Tera Type: Electric
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Thunderbolt
+- Dazzling Gleam
+- U-turn
+- Roost
+
+Garchomp @ Rocky Helmet
+Ability: Rough Skin
+Tera Type: Steel
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Earthquake
+- Stealth Rock
+- Dragon Tail
+- Spikes
+
+Toxapex @ Black Sludge
+Ability: Regenerator
+Tera Type: Fairy
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+- Scald
+- Recover
+- Toxic Spikes
+- Haze
+
+Volcarona @ Heavy-Duty Boots
+Ability: Flame Body
+Tera Type: Grass
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Quiver Dance
+- Fiery Dance
+- Giga Drain
+- Morning Sun
+
+Corviknight @ Leftovers
+Ability: Pressure
+Tera Type: Dragon
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Brave Bird
+- Roost
+- Defog
+- U-turn

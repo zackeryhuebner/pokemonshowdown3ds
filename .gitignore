@@ -1,0 +1,8 @@
+# build output
+*.elf
+*.3dsx
+*.smdh
+*.cia
+*.bnr
+# test screenshots and scratch
+test/shots*/

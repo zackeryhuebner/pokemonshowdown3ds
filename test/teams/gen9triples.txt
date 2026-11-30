@@ -1,0 +1,195 @@
+=== [gen9triples] Test [Gen 9] Triples 1 ===
+
+Spiritomb (F) @ Leftovers  
+Ability: Infiltrator  
+Tera Type: Poison  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- toxic  
+- poltergeist  
+- foulplay  
+- painsplit  
+
+Flygon (F) @ Sitrus Berry  
+Ability: Levitate  
+Tera Type: Steel  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- protect  
+- breakingswipe  
+- tailwind  
+- earthpower  
+
+Floatzel (M) @ Choice Band  
+Ability: Water Veil  
+Tera Type: Water  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- flipturn  
+- crunch  
+- wavecrash  
+- icespinner  
+
+Zoroark (F) @ Life Orb  
+Ability: Illusion  
+Tera Type: Dark  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- nastyplot  
+- darkpulse  
+- focusblast  
+- sludgebomb  
+
+Delphox (M) @ Heavy-Duty Boots  
+Ability: Blaze  
+Tera Type: Fighting  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- fireblast  
+- nastyplot  
+- focusblast  
+- psyshock  
+
+Sneasler (M) @ Focus Sash  
+Ability: Poison Touch  
+Tera Type: Poison  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- throatchop  
+- fakeout  
+- direclaw  
+- closecombat  
+
+
+=== [gen9triples] Test [Gen 9] Triples 2 ===
+
+Chandelure (M) @ Choice Scarf  
+Ability: Flash Fire  
+Tera Type: Fire  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- shadowball  
+- energyball  
+- fireblast  
+- trick  
+
+Dragalge (F) @ Life Orb  
+Ability: Adaptability  
+Tera Type: Water  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- dracometeor  
+- sludgebomb  
+- protect  
+- hydropump  
+
+Probopass (F) @ Chesto Berry  
+Ability: Magnet Pull  
+Tera Type: Fighting  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- powergem  
+- bodypress  
+- rest  
+- irondefense  
+
+Empoleon (M) @ Leftovers  
+Ability: Competitive  
+Tera Type: Grass  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- knockoff  
+- icebeam  
+- surf  
+- roost  
+
+Floatzel (M) @ Choice Band  
+Ability: Water Veil  
+Tera Type: Water  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- flipturn  
+- crunch  
+- wavecrash  
+- icespinner  
+
+Glalie (F) @ Heavy-Duty Boots  
+Ability: Inner Focus  
+Tera Type: Water  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- taunt  
+- spikes  
+- earthquake  
+- freezedry  
+
+
+=== [gen9triples] Test [Gen 9] Triples 3 ===
+
+Bruxish (M) @ Choice Band  
+Ability: Strong Jaw  
+Tera Type: Dark  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- psychicfangs  
+- crunch  
+- icefang  
+- wavecrash  
+
+Heatran (M) @ Life Orb  
+Ability: Flash Fire  
+Tera Type: Grass  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- earthpower  
+- flashcannon  
+- protect  
+- heatwave  
+
+Skarmory (F) @ Rocky Helmet  
+Ability: Sturdy  
+Tera Type: Fighting  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- bodypress  
+- bravebird  
+- roost  
+- stealthrock  
+
+Sandaconda (M) @ Leftovers  
+Ability: Shed Skin  
+Tera Type: Ground  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- stoneedge  
+- rest  
+- stealthrock  
+- earthquake  
+
+Granbull (M) @ Assault Vest  
+Ability: Intimidate  
+Tera Type: Steel  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- superfang  
+- closecombat  
+- playrough  
+- stompingtantrum  
+
+Tsareena (F) @ Choice Scarf  
+Ability: Queenly Majesty  
+Tera Type: Grass  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- highjumpkick  
+- uturn  
+- knockoff  
+- powerwhip  
+
+
