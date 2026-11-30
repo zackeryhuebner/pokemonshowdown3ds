@@ -52,7 +52,11 @@ static Job *jobs;
 static size_t njobs, jobs_cap;
 static volatile EngineState state = ENGINE_CLOSED;
 static volatile bool working, quit;
-static char error[480];
+static char error[1024];
+/* kept by the QuickJS copy in source/quickjs: the last allocation it refused */
+extern size_t js_oom_size, js_oom_tracked;
+extern const void *js_oom_at, *js_oom_throw;
+extern unsigned js_oom_count, js_oom_null;
 static char *team_result;
 static size_t memory_used;
 static bool started;
@@ -115,7 +119,7 @@ static void take_exception(void) {
 	const char *msg = JS_ToCString(ctx, e);
 	JSValue stack = JS_GetPropertyStr(ctx, e, "stack");
 	const char *st = JS_IsUndefined(stack) ? NULL : JS_ToCString(ctx, stack);
-	char note[200] = "";
+	char note[320] = "";
 	bool oom = !msg || !strcmp(msg, "null") || !strcmp(msg, "[uninitialized]") || strstr(msg, "out of memory") || strstr(msg, "Engine threw");
 	last_oom = oom;
 	if (oom) {
@@ -123,18 +127,16 @@ static void take_exception(void) {
 		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f/%.1f MB%s, %u failed (%u B), %s [%s]",
 			(double)live / 1048576, (double)active_limit / 1048576, plain ? " (plain)" : "", failed, (unsigned)failed_size,
 			loading[0] ? (strrchr(loading, '/') ? strrchr(loading, '/') + 1 : loading) : "start", stage);
-#ifdef __3DS__
-		struct mallinfo mi = mallinfo();   /* the whole app's heap, and the one for textures */
-		snprintf(note + len, sizeof note - len, "\nHeap %.1f of %.1f MB used, linear %.1f of %.1f MB free",
-			(double)(mi.arena - mi.fordblks) / 1048576, (double)envGetHeapSize() / 1048576,
-			(double)linearSpaceFree() / 1048576, (double)envGetLinearHeapSize() / 1048576);
-#else
+		/* the code addresses are looked up in this build's .elf */
+		len += (size_t)snprintf(note + len, sizeof note - len, "\nRefused %u: last %lu B by %08lx (QJS %.1f MB), throw %08lx, null %u",
+			js_oom_count, (unsigned long)js_oom_size, (unsigned long)(uintptr_t)js_oom_at, (double)js_oom_tracked / 1048576,
+			(unsigned long)(uintptr_t)js_oom_throw, js_oom_null);
 		(void)len;
-#endif
 	}
-	char buf[480];
-	if (oom && st) { JS_FreeCString(ctx, st); st = NULL; }   /* the numbers matter more than the loader's stack */
-	snprintf(buf, sizeof buf, "%.120s%s%s%.200s", oom ? (msg && strcmp(msg, "null") ? msg : "Engine error (no error object)") : msg, note, st ? "\n" : "", st ? st : "");
+	char buf[620];
+	/* the loader's own stack says nothing when offline.js already named the module */
+	if (st && msg && strstr(msg, "Engine threw")) { JS_FreeCString(ctx, st); st = NULL; }
+	snprintf(buf, sizeof buf, "%.120s%s%s%.160s", oom ? (msg && strcmp(msg, "null") ? msg : "Engine error (no error object)") : msg, note, st ? "\n" : "", st ? st : "");
 	set_error(buf);
 	if (st) JS_FreeCString(ctx, st);
 	if (msg) JS_FreeCString(ctx, msg);
@@ -340,6 +342,9 @@ static bool core_init(void) {
 		.random_bytes = random_bytes};
 	live = failed_size = 0;
 	failed = 0;
+	js_oom_size = js_oom_tracked = 0;
+	js_oom_at = js_oom_throw = NULL;
+	js_oom_count = js_oom_null = 0;
 	loading[0] = 0;
 	rt = JS_NewRuntime3(&options);
 	if (!rt) { set_error("Not enough memory to start the battle engine."); return false; }
@@ -450,7 +455,7 @@ static void run(Job *job) {
 	last_oom = false;
 	if (run_once(job) || !last_oom || plain || job->kind == JOB_SEND) return;
 	/* out of memory with the engine's own allocator and cap: once more the plain way */
-	char first[480];
+	char first[620];
 	lock();
 	snprintf(first, sizeof first, "%s", error);
 	unlock();
@@ -459,12 +464,12 @@ static void run(Job *job) {
 	if (!core_init()) { set_error(first); state = ENGINE_FAILED; return; }
 	set_error("");
 	if (!run_once(job)) {
-		char second[480];
+		char second[620];
 		lock();
 		snprintf(second, sizeof second, "%s", error);
 		unlock();
-		char both[480];
-		snprintf(both, sizeof both, "%.220s\nRetry without bytecode:\n%.220s", first, second);
+		char both[1024];
+		snprintf(both, sizeof both, "%.480s\nRetry without bytecode:\n%.480s", first, second);
 		set_error(both);
 	}
 }
@@ -474,7 +479,7 @@ static void worker_main(void *arg) {
 	if (getenv("ENGINE_PLAIN")) plain = true;
 	bool ok = core_init();
 	if (!ok) {   /* once more the plain way; if that fails too, the first report is the useful one */
-		char first[480];
+		char first[620];
 		lock();
 		snprintf(first, sizeof first, "%s", error);
 		unlock();
@@ -482,11 +487,11 @@ static void worker_main(void *arg) {
 		ok = core_init();
 		if (ok) set_error("");
 		else {   /* both reports: the second one read sources only, no bytecode */
-			char second[480], both[480];
+			char second[620], both[1024];
 			lock();
 			snprintf(second, sizeof second, "%s", error);
 			unlock();
-			snprintf(both, sizeof both, "%.220s\nRetry without bytecode:\n%.220s", first, second);
+			snprintf(both, sizeof both, "%.480s\nRetry without bytecode:\n%.480s", first, second);
 			set_error(both);
 		}
 	}
@@ -553,7 +558,7 @@ bool engine_open(const char *dir, size_t memory_limit, size_t reset) {
 EngineState engine_state(void) { return state; }
 
 const char *engine_error(void) {
-	static char copy[480];
+	static char copy[1024];
 	lock();
 	snprintf(copy, sizeof copy, "%s", error);
 	unlock();

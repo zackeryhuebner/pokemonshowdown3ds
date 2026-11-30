@@ -374,7 +374,7 @@ void offline_draw(UI *ui, PSClient *c) {
 	uformat(t, sizeof t, "%s: %s", LEVEL_NAMES[ui->off_level], LEVEL_INFO[ui->off_level]);
 	if (st == ENGINE_FAILED) {
 		/* the teams make way for the whole report (both attempts) */
-		wrap(10, 110, 10, 384, 0xF08080FF, engine_error(), 11);
+		wrap(10, 108, 9.5f, 384, 0xF08080FF, engine_error(), 12);
 	} else {
 		g_text(10, 114, 12, MUTED, ALIGN_LEFT, "You");
 		team_icons(ui, 0, 70, 112);
