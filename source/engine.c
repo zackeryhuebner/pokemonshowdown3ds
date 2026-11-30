@@ -119,9 +119,9 @@ static void take_exception(void) {
 	last_oom = oom;
 	if (oom) {
 		/* enough to tell the engine's cap, the 3DS running out and anything else apart */
-		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f of %.1f MB%s, %u failed (last %u B), at %s",
+		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f of %.1f MB%s, %u failed (last %u B), at %s, sp %08lx",
 			(double)live / 1048576, (double)active_limit / 1048576, plain ? " (plain)" : "", failed, (unsigned)failed_size,
-			loading[0] ? loading : "start");
+			loading[0] ? loading : "start", (unsigned long)(uintptr_t)__builtin_frame_address(0));
 #ifdef __3DS__
 		struct mallinfo mi = mallinfo();   /* the whole app's heap, and the one for textures */
 		snprintf(note + len, sizeof note - len, "\nHeap %.1f of %.1f MB used, linear %.1f of %.1f MB free",
@@ -132,7 +132,7 @@ static void take_exception(void) {
 #endif
 	}
 	char buf[480];
-	snprintf(buf, sizeof buf, "%s%s%s%.200s", oom ? (msg && strcmp(msg, "null") ? msg : "Out of memory (no error object)") : msg, note, st ? "\n" : "", st ? st : "");
+	snprintf(buf, sizeof buf, "%s%s%s%.200s", oom ? (msg && strcmp(msg, "null") ? msg : "Engine error (no error object)") : msg, note, st ? "\n" : "", st ? st : "");
 	set_error(buf);
 	if (st) JS_FreeCString(ctx, st);
 	if (msg) JS_FreeCString(ctx, msg);
@@ -345,7 +345,14 @@ static bool core_init(void) {
 #endif
 	if (plain) active_limit = 0;
 	if (active_limit) JS_SetMemoryLimit(rt, active_limit);
+#ifdef __3DS__
+	/* QuickJS finds the stack with __builtin_frame_address, which can't be trusted in this ARM build:
+	   a bad value makes every call look like a stack overflow, and the error itself can't be built.
+	   The engine's code is shallow, and the thread has its own 1 MB stack. */
+	JS_SetMaxStackSize(rt, 0);
+#else
 	JS_SetMaxStackSize(rt, STACK_SIZE - 128 * 1024);
+#endif
 	ctx = JS_NewContext(rt);
 	if (!ctx) { core_free(); set_error("Not enough memory to start the battle engine."); return false; }
 	JSValue global = JS_GetGlobalObject(ctx);
