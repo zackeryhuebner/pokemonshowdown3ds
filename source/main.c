@@ -22,6 +22,10 @@
 #define SOC_SIZE 0x100000
 
 u32 __stacksize__ = 128 * 1024;
+/* libctru's default split gives the linear heap (textures, sound and GPU buffers) up to 32 MB and
+   the regular heap the rest: about 28 MB on an original 3DS, too little for the offline engine
+   next to everything else. Textures here need well under 16 MB, so the regular heap gets the rest. */
+u32 __ctru_linear_heap_size = 16 * 1024 * 1024;
 
 static PSClient client;
 static UI ui;
@@ -210,8 +214,10 @@ int main(void) {
 	bool new3ds = false;
 	APT_CheckNew3DS(&new3ds);
 	snprintf(ui.engine_dir, sizeof ui.engine_dir, "romfs:/sim");
-	ui.engine_limit = (new3ds ? 48u : 24u) * 1024 * 1024;
-	ui.engine_reset = (new3ds ? 36u : 15u) * 1024 * 1024;
+	/* what the heap can spare after the rest of the app (sprites, music, the network) */
+	size_t heap = envGetHeapSize(), keep = 14u << 20, cap = (new3ds ? 48u : 24u) << 20;
+	ui.engine_limit = heap > keep + cap ? cap : heap > keep + (8u << 20) ? heap - keep : 8u << 20;
+	ui.engine_reset = ui.engine_limit * 5 / 8;
 	settings_load(&ui.settings, SETTINGS_FILE);
 	if (ui.settings.format[0]) snprintf(ui.format, sizeof ui.format, "%s", ui.settings.format);
 	if (ui.settings.team[0]) { snprintf(ui.team_name, sizeof ui.team_name, "%s", ui.settings.team); ui_reload_teams(&ui); }

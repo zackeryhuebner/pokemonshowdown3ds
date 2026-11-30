@@ -107,8 +107,23 @@ static void take_exception(void) {
 	const char *msg = JS_ToCString(ctx, e);
 	JSValue stack = JS_GetPropertyStr(ctx, e, "stack");
 	const char *st = JS_IsUndefined(stack) ? NULL : JS_ToCString(ctx, stack);
+	char note[120] = "";
+	if (msg && strstr(msg, "out of memory")) {
+		/* how full things were, to tell the engine's own cap apart from the 3DS running out */
+		JSMemoryUsage u;
+		JS_ComputeMemoryUsage(rt, &u);
+		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f of %.1f MB",
+			(double)u.malloc_size / 1048576, (double)limit / 1048576);
+#ifdef __3DS__
+		struct mallinfo mi = mallinfo();   /* the whole app's heap */
+		snprintf(note + len, sizeof note - len, ", heap %.1f of %.1f MB used",
+			(double)(mi.arena - mi.fordblks) / 1048576, (double)envGetHeapSize() / 1048576);
+#else
+		(void)len;
+#endif
+	}
 	char buf[400];
-	snprintf(buf, sizeof buf, "%s%s%.300s", msg ? msg : "error", st ? "\n" : "", st ? st : "");
+	snprintf(buf, sizeof buf, "%s%s%s%.250s", msg ? msg : "error", note, st ? "\n" : "", st ? st : "");
 	set_error(buf);
 	if (st) JS_FreeCString(ctx, st);
 	if (msg) JS_FreeCString(ctx, msg);
