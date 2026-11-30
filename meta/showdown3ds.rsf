@@ -1,6 +1,6 @@
-# makerom settings for the Showdown 3DS CIA (homebrew, unencrypted)
+# makerom settings for the PMSD3ds CIA (homebrew, unencrypted)
 BasicInfo:
-  Title                   : "Showdown3DS"
+  Title                   : "PMSD3ds"
   ProductCode             : "CTR-H-PS3D"
   Logo                    : Homebrew
 

@@ -176,7 +176,7 @@ bool ps_connect(PSClient *c, const char *url) {
 	char req[512];
 	snprintf(req, sizeof req,
 		"GET %s HTTP/1.1\r\nHost: %.*s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-		"Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\nUser-Agent: ps3ds/0.1\r\n\r\n",
+		"Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\nUser-Agent: PMSD3ds/1.0\r\n\r\n",
 		path, (int)(path - host), host, key);
 	if (!raw_send(c, req, strlen(req))) { lost(c, "handshake send failed"); return false; }
 

@@ -1,4 +1,4 @@
-"""Draws the HOME menu icon (48x48), banner (256x128) and banner jingle for Showdown 3DS.
+"""Draws the HOME menu icon (48x48), banner (256x128) and banner jingle for PMSD3ds.
 Original artwork: two lightning bolts over a purple night sky."""
 import math, random, struct, wave, sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -68,10 +68,10 @@ d = ImageDraw.Draw(banner)
 draw_bolts(banner, 2.8, [(30, 64), (60, 64)])
 d = ImageDraw.Draw(banner)
 f1, f2 = font(28), font(15)
-d.text((88, 38), "Showdown", font=f1, fill=WHITE, stroke_width=2, stroke_fill=(30, 20, 60))
-d.text((90, 72), "3DS", font=font(26), fill=GOLD, stroke_width=2, stroke_fill=(90, 50, 10))
-x3 = 90 + d.textlength("3DS", font=font(26)) + 8
-d.text((x3, 81), "client", font=f2, fill=(220, 210, 255))
+d.text((86, 36), "PMSD", font=font(30), fill=WHITE, stroke_width=2, stroke_fill=(30, 20, 60))
+x3 = 86 + d.textlength("PMSD", font=font(30)) + 4
+d.text((x3, 44), "3ds", font=font(24), fill=GOLD, stroke_width=2, stroke_fill=(90, 50, 10))
+d.text((90, 80), "Showdown client", font=f2, fill=(220, 210, 255))
 banner.save(f"{OUT}/banner.png")
 
 # jingle: two rising chimes, 1.2 s, 16-bit mono 22050 Hz (bannertool accepts WAV up to 3 s)

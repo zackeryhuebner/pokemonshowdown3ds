@@ -1,4 +1,6 @@
-# Pokemon Showdown 3DS (unofficial)
+# PMSD3ds
+
+An unofficial Pokemon Showdown client for the Nintendo 3DS. Tested on real hardware.
 
 A native 3DS client for Pokemon Showdown. Battles run on the official servers,
 so the 3DS needs Wi-Fi the whole time.
@@ -11,7 +13,7 @@ Download `showdown3ds.3dsx` from the [Releases](../../releases) page.
 
 1. Copy `showdown3ds.3dsx` into `/3ds/` on the SD card (replace the old one).
 2. Check the 3DS date and time are correct.
-3. Turn Wi-Fi on and start "Showdown 3DS" from the Homebrew Launcher.
+3. Turn Wi-Fi on and start "PMSD3ds" from the Homebrew Launcher.
 4. For sound, the 3DS needs `/3ds/dspfirm.cdc`. Most hacked consoles have it;
    if the app says "No sound", run the DSP1 homebrew once to create it.
 

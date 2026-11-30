@@ -197,9 +197,9 @@ void upper(char *s) { for (; *s; s++) *s = (char)toupper((unsigned char)*s); }
 static void title_bar(const PSClient *c) {
 	g_grad(0, 0, TOP_W, 20, 0x2B3A7AFF, 0x161C40FF);
 	g_rect(0, 19, TOP_W, 1, 0x7A8CE0FF);
-	g_text(7, 3, 15, 0x00000080, ALIGN_LEFT, "Showdown");
-	g_text(6, 2, 15, WHITE, ALIGN_LEFT, "Showdown");
-	g_text(6 + g_text_width(15, "Showdown") + 3, 4, 12, GOLD, ALIGN_LEFT, "3DS");
+	g_text(7, 3, 15, 0x00000080, ALIGN_LEFT, "PMSD");
+	g_text(6, 2, 15, WHITE, ALIGN_LEFT, "PMSD");
+	g_text(6 + g_text_width(15, "PMSD") + 2, 4, 12, GOLD, ALIGN_LEFT, "3ds");
 	g_text(TOP_W - 6, 2, 15, TEXT, ALIGN_RIGHT, !c->connected ? "offline" : c->named ? c->username : "not logged in");
 }
 
@@ -658,7 +658,7 @@ void ui_draw(UI *ui, PSClient *c) {
 	else if (tb) tb_draw(ui, c);
 	else if (ui->view == VIEW_QUIT || ui->view == VIEW_FORFEIT) {
 		bool quit = ui->view == VIEW_QUIT;
-		g_text(160, 40, 18, WHITE, ALIGN_CENTER, quit ? "Quit Showdown 3DS?" : "Forfeit this battle?");
+		g_text(160, 40, 18, WHITE, ALIGN_CENTER, quit ? "Quit PMSD3ds?" : "Forfeit this battle?");
 		menu(ui, ACT_BACK, 0, true, 90, "No");
 		menu(ui, quit ? ACT_QUIT : ACT_FORFEIT_YES, 0, true, 134, "Yes");
 	} else if (!c->connected) {

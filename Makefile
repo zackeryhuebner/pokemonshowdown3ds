@@ -19,7 +19,7 @@ $(TARGET).elf: $(SRC) $(wildcard source/*.h)
 	$(CC) $(CFLAGS) $(SRC) $(LDFLAGS) $(LIBS) -o $@
 
 $(TARGET).smdh: meta/icon.png
-	smdhtool --create "Showdown 3DS" "Unofficial Pokemon Showdown client" "homebrew" meta/icon.png $@
+	smdhtool --create "PMSD3ds" "Unofficial Pokemon Showdown client" "homebrew" meta/icon.png $@
 
 $(TARGET).3dsx: $(TARGET).elf $(TARGET).smdh romfs/cacert.pem
 	3dsxtool $< $@ --smdh=$(TARGET).smdh --romfs=romfs
