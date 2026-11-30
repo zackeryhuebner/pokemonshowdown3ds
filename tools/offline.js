@@ -88,11 +88,21 @@ function load(file) {
 		module.exports = JSON.parse(text);
 		cache[file] = module;
 	} else {
-		var fn = __load(file.slice(1));
+		var fn;
+		try {
+			fn = __load(file.slice(1));
+		} catch (e) {
+			throw e == null ? new Error('Engine threw ' + e + ' compiling ' + file) : e;
+		}
 		if (!fn) throw notFound(file);
 		cache[file] = module;
 		var dir = pathShim.dirname(file);
-		fn(module.exports, function (req) { return requireFrom(dir, req); }, module, file, dir);
+		try {
+			fn(module.exports, function (req) { return requireFrom(dir, req); }, module, file, dir);
+		} catch (e) {
+			/* QuickJS throws null when it can't build the error: name the innermost module it happened in */
+			throw e == null ? new Error('Engine threw ' + e + ' running ' + file) : e;
+		}
 	}
 	/* only the formats whose rules are packed (gens 1-9; not Let's Go, BDSP, other mods) */
 	if (file === '/config/formats.js') {

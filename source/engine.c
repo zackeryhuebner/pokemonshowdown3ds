@@ -69,6 +69,7 @@ static bool last_oom;  /* the last error was running out of memory */
 static size_t live, failed_size;
 static unsigned failed;
 static char loading[64];
+static char stage[32];   /* how the module being loaded got on: bytecode, source */
 
 static int loaded_gen;
 
@@ -115,13 +116,13 @@ static void take_exception(void) {
 	JSValue stack = JS_GetPropertyStr(ctx, e, "stack");
 	const char *st = JS_IsUndefined(stack) ? NULL : JS_ToCString(ctx, stack);
 	char note[200] = "";
-	bool oom = !msg || !strcmp(msg, "null") || !strcmp(msg, "[uninitialized]") || strstr(msg, "out of memory");
+	bool oom = !msg || !strcmp(msg, "null") || !strcmp(msg, "[uninitialized]") || strstr(msg, "out of memory") || strstr(msg, "Engine threw");
 	last_oom = oom;
 	if (oom) {
 		/* enough to tell the engine's cap, the 3DS running out and anything else apart */
-		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f of %.1f MB%s, %u failed (last %u B), at %s, sp %08lx",
+		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f/%.1f MB%s, %u failed (%u B), %s [%s]",
 			(double)live / 1048576, (double)active_limit / 1048576, plain ? " (plain)" : "", failed, (unsigned)failed_size,
-			loading[0] ? loading : "start", (unsigned long)(uintptr_t)__builtin_frame_address(0));
+			loading[0] ? (strrchr(loading, '/') ? strrchr(loading, '/') + 1 : loading) : "start", stage);
 #ifdef __3DS__
 		struct mallinfo mi = mallinfo();   /* the whole app's heap, and the one for textures */
 		snprintf(note + len, sizeof note - len, "\nHeap %.1f of %.1f MB used, linear %.1f of %.1f MB free",
@@ -132,7 +133,8 @@ static void take_exception(void) {
 #endif
 	}
 	char buf[480];
-	snprintf(buf, sizeof buf, "%s%s%s%.200s", oom ? (msg && strcmp(msg, "null") ? msg : "Engine error (no error object)") : msg, note, st ? "\n" : "", st ? st : "");
+	if (oom && st) { JS_FreeCString(ctx, st); st = NULL; }   /* the numbers matter more than the loader's stack */
+	snprintf(buf, sizeof buf, "%.120s%s%s%.200s", oom ? (msg && strcmp(msg, "null") ? msg : "Engine error (no error object)") : msg, note, st ? "\n" : "", st ? st : "");
 	set_error(buf);
 	if (st) JS_FreeCString(ctx, st);
 	if (msg) JS_FreeCString(ctx, msg);
@@ -201,26 +203,33 @@ static JSValue js_load(JSContext *c, JSValueConst this_val, int argc, JSValueCon
 	full_path(rel, path, sizeof path);
 	snprintf(name, sizeof name, "/%s", rel);
 	snprintf(loading, sizeof loading, "%s", rel);
+	snprintf(stage, sizeof stage, "start");
 	JS_FreeCString(c, rel);
 	size_t n = strlen(path), len;
-	if (n > 3 && !strcmp(path + n - 3, ".js") && n + 2 < sizeof path) {
+	/* the plain retry reads sources only, in case the bytecode is what fails on the console */
+	if (!plain && n > 3 && !strcmp(path + n - 3, ".js") && n + 2 < sizeof path) {
 		strcpy(path + n - 3, ".qbc");
 		char *bc = read_file(path, &len);
 		strcpy(path + n - 3, ".js");
 		if (bc) {
+			snprintf(stage, sizeof stage, "bc read");
 			JSValue obj = JS_ReadObject(c, (const uint8_t *)bc, len, JS_READ_OBJ_BYTECODE);
+			snprintf(stage, sizeof stage, JS_IsException(obj) ? "bc bad" : "bc ok");
 		if (getenv("ENGINE_TRACE")) fprintf(stderr, "bytecode %s: %s\n", path, JS_IsException(obj) ? "FAILED" : "ok");
 			free(bc);
 			if (!JS_IsException(obj)) {
 				JSValue fn = JS_EvalFunction(c, obj);   /* frees obj */
-				if (!JS_IsException(fn)) return fn;
+				if (!JS_IsException(fn)) { snprintf(stage, sizeof stage, "bc run"); return fn; }
+				snprintf(stage, sizeof stage, "bc eval bad");
 			}
 			JS_FreeValue(c, JS_GetException(c));   /* bytecode from another QuickJS version: use the source */
 		}
 	}
 	char *src = read_file(path, &len);
 	if (!src) return JS_NULL;
+	snprintf(stage, sizeof stage, "src");
 	JSValue fn = compile_source(c, src, len, name);
+	if (JS_IsException(fn)) snprintf(stage, sizeof stage, "src bad");
 	free(src);
 	return fn;
 }
@@ -455,7 +464,7 @@ static void run(Job *job) {
 		snprintf(second, sizeof second, "%s", error);
 		unlock();
 		char both[480];
-		snprintf(both, sizeof both, "%.300s\n%.170s", first, second);
+		snprintf(both, sizeof both, "%.220s\nRetry without bytecode:\n%.220s", first, second);
 		set_error(both);
 	}
 }
@@ -471,7 +480,15 @@ static void worker_main(void *arg) {
 		unlock();
 		plain = true;
 		ok = core_init();
-		set_error(ok ? "" : first);
+		if (ok) set_error("");
+		else {   /* both reports: the second one read sources only, no bytecode */
+			char second[480], both[480];
+			lock();
+			snprintf(second, sizeof second, "%s", error);
+			unlock();
+			snprintf(both, sizeof both, "%.220s\nRetry without bytecode:\n%.220s", first, second);
+			set_error(both);
+		}
 	}
 	state = ok ? ENGINE_READY : ENGINE_FAILED;
 	while (!quit) {
