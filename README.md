@@ -1,9 +1,10 @@
 # PMSD3ds
 
-An unofficial Pokemon Showdown client for the Nintendo 3DS. Tested on real hardware.
+An unofficial Pokemon Showdown client for the Nintendo 3DS. Play online on the official
+servers (tested on real hardware), or offline against the CPU with Showdown's own battle engine (new).
 
-A native 3DS client for Pokemon Showdown. Battles run on the official servers,
-so the 3DS needs Wi-Fi the whole time.
+Online battles run on the official servers, so they need Wi-Fi the whole time;
+offline battles against the CPU need none.
 
 ![Screens](docs/preview.png)
 
@@ -42,6 +43,23 @@ session, and picks the last format you played with the team you last used for it
 - Stat changes, Substitute, weather, terrain, Trick Room, hazards and screens are
   drawn on the field; each side's revealed team is shown as icons.
 - The battle log is colored like the website's.
+
+## Battle the CPU (offline)
+![Offline battles](docs/offline.png)
+
+Lobby > vs CPU, or "Battle the CPU (offline)" when you're not connected. No Wi-Fi needed.
+- Showdown's own battle engine runs on the 3DS (in QuickJS), so every move, ability and
+  item works exactly as it does online, in generations 1 to 9 (singles).
+- Pick the generation, your team and the CPU's team: a random team, or any team from the
+  teambuilder. With your own team the battle uses the rules of the format it was built for.
+- Difficulty: Easy picks moves at random; Normal picks its strongest move against your
+  Pokemon; Hard also switches out of bad matchups and saves Tera and Dynamax for a strong hit.
+- After an online singles battle, your opponent's team is saved as "vs <name>" (the last 20,
+  in `teams/opponents.txt`). Press "Rematch offline" on the battle-over screen, or pick it as
+  the CPU's team later. Moves they never used are filled in from that generation's
+  random-battle sets.
+- The first offline battle takes a few seconds to load the engine (longer on an original 3DS);
+  later ones start quickly.
 
 ## Friends, messages and watching
 Lobby > Friends opens three tabs:
@@ -83,8 +101,13 @@ Each can be switched off in Settings, with separate music and sound volumes.
 
 ## Build
 devkitPro with `3ds-dev 3ds-curl 3ds-mbedtls 3ds-jansson 3ds-libpng 3ds-libjpeg-turbo 3ds-giflib 3ds-mpg123`,
-then `make` (`.3dsx`) or `make cia` (see above).
+then `make` (`.3dsx`) or `make cia` (needs `bannertool` and `makerom`).
 `source/dexdata.h` is generated: `node tools/gen-dex.js <built Pokemon-Showdown> > source/dexdata.h`.
+
+The offline battle engine in `romfs/sim/` is generated from a built Pokemon Showdown too:
+`node tools/gen-sim.js <built Pokemon-Showdown> romfs/sim`, then precompile it to QuickJS
+bytecode with `tools/simc.c` (build command at the top of the file) and `simc romfs/sim`.
+QuickJS itself is in `source/quickjs/` (quickjs-ng, MIT; version in `VERSION`).
 
 PC tests (need a local Showdown server on port 8000 with `noguestsecurity`):
 - `test/host.c`: builds a team through the teambuilder's buttons, checks it with the
@@ -92,13 +115,16 @@ PC tests (need a local Showdown server on port 8000 with `noguestsecurity`):
   with three players, then plays battles in 12 formats by pressing the menu buttons
   (`hosttest <rounds> [shots] [seed] [animation %]`). Friends and messages need the
   test logins treated as registered accounts and `usesqlitefriends` on the local server.
+  It ends with offline battles against the CPU, a rematch against a saved opponent's team,
+  and a battle that loses Wi-Fi partway.
+- `test/engine_test.c`: the offline engine on its own, every generation at each difficulty.
 - `test/login_test.c` with `test/mock_login.py`: saved-login flow.
 - `test/team_diff.js`: team import/export/pack against Showdown's own code.
 - `test/audio_test.c`: mixes music, cries and sounds to WAV and checks loops.
 
 ## License
-MIT (see LICENSE). Move, Pokemon and type data comes from Pokemon Showdown
-(MIT, see LICENSE-pokemon-showdown). Sprites, backgrounds, music and cries are
+MIT (see LICENSE). Move, Pokemon and type data and the offline battle engine come from
+Pokemon Showdown (MIT, see LICENSE-pokemon-showdown). QuickJS is MIT (source/quickjs/LICENSE). Sprites, backgrounds, music and cries are
 not included: the app downloads them from play.pokemonshowdown.com when needed.
 
 Not affiliated with Smogon, Nintendo or The Pokemon Company.

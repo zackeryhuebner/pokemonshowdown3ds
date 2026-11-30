@@ -167,6 +167,12 @@ typedef struct {
 	char watch_room[96];
 	void (*on_event)(void *data, PSEvent ev, const char *arg);
 	void *event_data;
+	/* an offline battle: commands for local_room go to local_send instead of the server, and
+	   local_poll (called by ps_poll) hands over the engine's messages */
+	char local_room[96];
+	bool (*local_send)(void *data, const char *text);
+	void (*local_poll)(void *data);
+	void *local_data;
 	/* websocket buffers */
 	unsigned char *rx, *msg;
 	size_t rx_len, rx_cap, msg_len, msg_cap;
@@ -229,6 +235,11 @@ void ps_friend(PSClient *c, const char *action, const char *user);   /* add, rem
 void ps_list_battles(PSClient *c, const char *format, int min_elo);   /* format "" = all */
 void ps_user_battles(PSClient *c, const char *user);
 void ps_watch(PSClient *c, const char *room);
+
+/* the battle on screen is an offline one */
+bool ps_is_local(const PSClient *c);
+/* in a battle that can be played: online and connected, or offline */
+bool ps_battle_live(const PSClient *c);
 
 /* exposed for tests */
 void ps_handle_message(PSClient *c, char *data);

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "dex.h"
+#include "engine.h"
 #include "sprites.h"
 #include "uikit.h"
 
@@ -376,6 +377,17 @@ static void play(int i) {
 
 typedef struct { const char *format; int players; bool search; const char *shot; const char *team; } Case;
 
+static int rematches_offered;
+
+/* the battle's result, from the end of the log */
+static const char *result_line(int i) {
+	for (int k = c[i].log_count - 1; k >= 0 && k >= c[i].log_count - PS_LOG_LINES; k--) {
+		const char *l = c[i].log[k % PS_LOG_LINES];
+		if (strstr(l, "won the battle") || strstr(l, "was a tie")) return l;
+	}
+	return c[i].log[(c[i].log_count - 1) % PS_LOG_LINES];
+}
+
 static int run(Case cs) {
 	int n = cs.players;
 	for (int i = 0; i < n; i++) setup(i, cs.format, i == 0 ? cs.team : NULL);
@@ -443,10 +455,109 @@ static int run(Case cs) {
 			return 0;
 		}
 	}
-	printf("%-28s %d players: %3d turns | %s\n", cs.format, n, c[0].battle.turn, c[0].log[(c[0].log_count - 1) % PS_LOG_LINES]);
+	printf("%-28s %d players: %3d turns | %s\n", cs.format, n, c[0].battle.turn, result_line(0));
+	/* after an online singles battle, the opponent's team is saved and a rematch is offered */
+	if (n == 2 && !strcmp(c[0].battle.gametype, "singles")) {
+		draw(0);
+		CHECK(find(0, ACT_OFF_REMATCH, -1) >= 0, "no rematch button after %s (saved '%s')", cs.format, ui[0].opp_saved_name);
+		rematches_offered++;
+	}
 	for (int i = 0; i < n; i++) press(i, ACT_LEAVE, -1);
 	for (int k = 0; k < 50; k++) pump(n);
 	return 1;
+}
+
+/* ---------------- offline battles against the CPU ---------------- */
+
+static int offline_done;
+
+static void play_offline(int i, const char *label, bool drop_wifi) {
+	WAIT(1, ps_is_local(&c[i]) && c[i].battle.room[0]);
+	bool shot_done = false, dropped = false;
+	for (int idle = 0; !c[i].battle.ended && idle < 60000; idle++) {
+		play(i);
+		pump(1);
+		if (label && !shot_done && c[i].battle.turn >= 2 && c[i].battle.pending && !ps_animating(&c[i])) { shot(i, label); shot_done = true; }
+		/* losing Wi-Fi doesn't end an offline battle */
+		if (drop_wifi && !dropped && c[i].battle.turn >= 3) { ps_disconnect(&c[i]); dropped = true; }
+	}
+	CHECK(c[i].battle.ended, "offline battle %s didn't finish (turn %d, %s)", c[i].battle.room, c[i].battle.turn, engine_error());
+	CHECK(!drop_wifi || dropped, "never dropped Wi-Fi");
+	printf("offline %-34s %3d turns | %s\n", c[i].battle.room, c[i].battle.turn, result_line(i));
+	offline_done += c[i].battle.ended;
+}
+
+static void pick_team_named(int i, const char *name) {
+	int idx = -1;
+	for (int t = 0; t < ui[i].nteams; t++) if (!strcmp(ui[i].teams[t].name, name)) idx = t;
+	CHECK(idx >= 0, "no team named %s", name);
+	if (idx < 0) { press(i, ACT_BACK, -1); return; }
+	for (int p = 0; p < 20 && find(i, ACT_PICK_TEAM, idx) < 0; p++) press(i, ACT_PAGE, 1);
+	press(i, ACT_PICK_TEAM, idx);
+}
+
+static void offline_test(void) {
+	while (ui[0].view != VIEW_MAIN) press(0, ACT_BACK, -1);
+	if (c[0].battle.room[0]) press(0, ACT_LEAVE, -1);
+	press(0, ACT_OFFLINE, -1);
+	CHECK(ui[0].view == VIEW_OFFLINE, "view %d", ui[0].view);
+	WAIT(1, engine_state() != ENGINE_LOADING && !engine_busy());
+	CHECK(engine_state() == ENGINE_READY, "engine: %s", engine_error());
+	shot(0, "offline-setup");
+
+	/* Gen 9 random battle against Hard, then again */
+	press(0, ACT_OFF_LEVEL, 2);
+	press(0, ACT_OFF_START, 0);
+	play_offline(0, "offline-battle", false);
+	press(0, ACT_OFF_AGAIN, 0);
+	play_offline(0, NULL, false);
+	press(0, ACT_LEAVE, -1);
+
+	/* a rematch: your teambuilder team against an opponent saved from an online battle */
+	char opponent[48] = "";
+	for (int t = 0; t < ui[0].nteams; t++) if (!strncmp(ui[0].teams[t].name, "vs ", 3)) snprintf(opponent, sizeof opponent, "%s", ui[0].teams[t].name);
+	CHECK(opponent[0], "no opponent team was saved");
+	if (opponent[0]) {
+		press(0, ACT_OFFLINE, -1);
+		press(0, ACT_OFF_TEAM, 1);
+		CHECK(ui[0].view == VIEW_TEAMS && ui[0].offline_pick == 2, "team list for the CPU");
+		pick_team_named(0, opponent);
+		CHECK(ui[0].view == VIEW_OFFLINE && ui[0].off_team[1] >= 0, "CPU team picked");
+		const Team *t = &ui[0].teams[ui[0].off_team[1]];
+		printf("saved opponent: %s (%s), %d Pokemon, first %s with %s/%s/%s/%s\n", t->name, t->format, t->count, t->sets[0].species,
+			t->sets[0].moves[0], t->sets[0].moves[1], t->sets[0].moves[2], t->sets[0].moves[3]);
+		press(0, ACT_OFF_LEVEL, 1);
+		shot(0, "offline-rematch-setup");
+		press(0, ACT_OFF_START, 0);
+		play_offline(0, NULL, false);
+		press(0, ACT_LEAVE, -1);
+	}
+	/* a team you built, in its own format's rules */
+	bool built = false;
+	for (int t = 0; t < ui[0].nteams; t++) built |= !strcmp(ui[0].teams[t].name, "Renamed Team");
+	if (built) {
+		press(0, ACT_OFFLINE, -1);
+		press(0, ACT_OFF_RANDOM, 1);
+		press(0, ACT_OFF_TEAM, 0);
+		pick_team_named(0, "Renamed Team");
+		press(0, ACT_OFF_START, 0);
+		play_offline(0, NULL, false);
+		press(0, ACT_LEAVE, -1);
+	}
+	/* Gen 1 against Easy, with Wi-Fi lost partway */
+	press(0, ACT_OFFLINE, -1);
+	press(0, ACT_OFF_RANDOM, 0);
+	press(0, ACT_OFF_RANDOM, 1);
+	for (int k = 0; k < 8; k++) press(0, ACT_OFF_GEN, -1);
+	CHECK(ui[0].off_gen == 1, "gen %d", ui[0].off_gen);
+	press(0, ACT_OFF_LEVEL, 0);
+	press(0, ACT_OFF_START, 0);
+	play_offline(0, NULL, true);
+	press(0, ACT_LEAVE, -1);
+	CHECK(ui[0].view == VIEW_MAIN && !c[0].battle.room[0], "back at the menu");
+	draw(0);
+	CHECK(find(0, ACT_OFFLINE, -1) >= 0, "offline button while disconnected");
+	printf("offline battles %d, engine memory %.1f MB\n", offline_done, engine_memory_used() / 1048576.0);
 }
 
 int main(int argc, char **argv) {
@@ -523,7 +634,10 @@ int main(int argc, char **argv) {
 		events[PS_EV_HIT], events[PS_EV_BATTLE_START], events[PS_EV_BATTLE_END], events[PS_EV_YOUR_TURN]);
 	printf("field state seen: boosts %d, side conditions %d, weather %d, revealed Pokemon %d; hold-Y draws %d\n",
 		seen_boosts, seen_conditions, seen_weather, seen_known, inspected);
+	if (!getenv("NOOFFLINE")) offline_test();
+	printf("rematches offered %d\n", rematches_offered);
 	printf("invalid choices %d, unavailable (hidden info) %d, failed checks %d\n", invalid, unavailable, failures);
+	offline_shutdown();
 	for (int i = 0; i < MAXP; i++) { ps_free(&c[i]); ui_free(&ui[i]); }
 	sprites_free();
 	curl_global_cleanup();

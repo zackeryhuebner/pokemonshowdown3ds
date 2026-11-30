@@ -10,13 +10,21 @@ CFLAGS  := -O2 -Wall -Wextra -ffunction-sections $(ARCH) -D__3DS__ \
 LDFLAGS := -specs=3dsx.specs $(ARCH) -L$(PORTLIBS)/lib -L$(CTRULIB)/lib
 LIBS    := -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -ljansson -lpng -lgif -ljpeg -lmpg123 -lz -lcitro2d -lcitro3d -lctru -lm
 SRC     := $(wildcard source/*.c)
+# QuickJS (quickjs-ng, MIT) runs Showdown's battle engine for offline battles; built once into objects
+QJS_SRC := $(addprefix source/quickjs/,quickjs.c libregexp.c libunicode.c dtoa.c)
+QJS_OBJ := $(patsubst source/quickjs/%.c,build/qjs/%.o,$(QJS_SRC))
+QJSFLAGS := -O2 -w -D_GNU_SOURCE $(ARCH) -D__3DS__ -I$(CTRULIB)/include
 
 all: $(TARGET).3dsx
 
 .PHONY: all cia clean
 
-$(TARGET).elf: $(SRC) $(wildcard source/*.h)
-	$(CC) $(CFLAGS) $(SRC) $(LDFLAGS) $(LIBS) -o $@
+build/qjs/%.o: source/quickjs/%.c $(wildcard source/quickjs/*.h)
+	@mkdir -p build/qjs
+	$(CC) $(QJSFLAGS) -c $< -o $@
+
+$(TARGET).elf: $(SRC) $(wildcard source/*.h) $(QJS_OBJ)
+	$(CC) $(CFLAGS) $(SRC) $(QJS_OBJ) $(LDFLAGS) $(LIBS) -o $@
 
 $(TARGET).smdh: meta/icon.png
 	smdhtool --create "PMSD3ds" "Unofficial Pokemon Showdown client" "homebrew" meta/icon.png $@
@@ -36,4 +44,4 @@ $(TARGET).cia: $(TARGET).elf $(TARGET).smdh $(TARGET).bnr meta/showdown3ds.rsf r
 		-icon $(TARGET).smdh -banner $(TARGET).bnr
 
 clean:
-	rm -f $(TARGET).elf $(TARGET).smdh $(TARGET).3dsx $(TARGET).bnr $(TARGET).cia
+	rm -rf build $(TARGET).elf $(TARGET).smdh $(TARGET).3dsx $(TARGET).bnr $(TARGET).cia

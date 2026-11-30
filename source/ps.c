@@ -52,13 +52,17 @@ void ps_init(PSClient *c, const char *cafile) {
 	srand((unsigned)time(NULL));
 }
 
+bool ps_is_local(const PSClient *c) { return c->local_room[0] && !strcmp(c->battle.room, c->local_room); }
+bool ps_battle_live(const PSClient *c) { return c->battle.room[0] && (c->connected || ps_is_local(c)); }
+
 void ps_disconnect(PSClient *c) {
 	if (c->ws) curl_easy_cleanup(c->ws);
 	c->ws = NULL;
 	c->connected = c->named = c->searching = false;
 	c->challstr[0] = c->challenger[0] = 0;
-	memset(&c->battle, 0, sizeof c->battle);
 	c->rx_len = c->msg_len = 0;
+	if (ps_is_local(c)) return;   /* losing Wi-Fi doesn't end an offline battle */
+	memset(&c->battle, 0, sizeof c->battle);
 	c->queue_len = 0;
 	c->queue_lines = 0;
 	free(c->deferred_request);
@@ -127,6 +131,7 @@ static void lost(PSClient *c, const char *why) {
 }
 
 bool ps_send(PSClient *c, const char *room, const char *text) {
+	if (c->local_room[0] && room && !strcmp(room, c->local_room) && c->local_send) return c->local_send(c->local_data, text);
 	if (!c->connected) return false;
 	size_t cap = strlen(text) + (room ? strlen(room) : 0) + 2;
 	char *buf = malloc(cap);
@@ -294,6 +299,7 @@ static void run_queue(PSClient *c) {
 }
 
 void ps_poll(PSClient *c) {
+	if (c->local_room[0] && c->local_poll) c->local_poll(c->local_data);
 	run_queue(c);
 	if (!c->connected) return;
 	process_frames(c);
@@ -524,9 +530,14 @@ void ps_reject(PSClient *c) {
 
 void ps_leave_battle(PSClient *c) {
 	if (!c->battle.room[0]) return;
-	char cmd[128];
-	snprintf(cmd, sizeof cmd, "/leave %s", c->battle.room);
-	ps_send(c, "", cmd);
+	if (ps_is_local(c)) {
+		ps_send(c, c->local_room, "/leave");
+		c->local_room[0] = 0;
+	} else {
+		char cmd[128];
+		snprintf(cmd, sizeof cmd, "/leave %s", c->battle.room);
+		ps_send(c, "", cmd);
+	}
 	memset(&c->battle, 0, sizeof c->battle);
 	c->queue_len = 0;
 	c->queue_lines = 0;

@@ -10,6 +10,7 @@
 #include "net.h"
 #include "sprites.h"
 #include "ui.h"
+#include "uikit.h"
 
 #define SERVER_URL "https://sim3.psim.us/showdown/websocket"
 #define SITE_URL "https://play.pokemonshowdown.com/"
@@ -205,6 +206,12 @@ int main(void) {
 	mkdir(HOME_DIR, 0777);
 	mkdir(HOME_DIR "/teams", 0777);
 	ui_init(&ui, HOME_DIR "/teams");
+	/* offline battles: the packed engine, and how much memory it may use on this model */
+	bool new3ds = false;
+	APT_CheckNew3DS(&new3ds);
+	snprintf(ui.engine_dir, sizeof ui.engine_dir, "romfs:/sim");
+	ui.engine_limit = (new3ds ? 48u : 24u) * 1024 * 1024;
+	ui.engine_reset = (new3ds ? 36u : 15u) * 1024 * 1024;
 	settings_load(&ui.settings, SETTINGS_FILE);
 	if (ui.settings.format[0]) snprintf(ui.format, sizeof ui.format, "%s", ui.settings.format);
 	if (ui.settings.team[0]) { snprintf(ui.team_name, sizeof ui.team_name, "%s", ui.settings.team); ui_reload_teams(&ui); }
@@ -283,6 +290,7 @@ int main(void) {
 		draw();
 	}
 
+	offline_shutdown();
 	audio3ds_stop();
 	audio_shutdown();
 	sprites_free();
