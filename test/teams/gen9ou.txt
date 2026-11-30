@@ -1,0 +1,193 @@
+=== [gen9ou] Test [Gen 9] OU 1 ===
+
+Gogoat (F) @ Leftovers  
+Ability: Sap Sipper  
+Tera Type: Ground  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- earthquake  
+- hornleech  
+- milkdrink  
+- bulkup  
+
+Meowstic (M) @ Light Clay  
+Ability: Prankster  
+Tera Type: Psychic  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- reflect  
+- thunderwave  
+- lightscreen  
+- psychic  
+
+Spiritomb (M) @ Choice Band  
+Ability: Infiltrator  
+Tera Type: Steel  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- foulplay  
+- shadowsneak  
+- suckerpunch  
+- poltergeist  
+
+Mightyena (M) @ Life Orb  
+Ability: Intimidate  
+Tera Type: Fairy  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- suckerpunch  
+- playrough  
+- howl  
+- crunch  
+
+Hydreigon (F) @ Choice Specs  
+Ability: Levitate  
+Tera Type: Dark  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- fireblast  
+- flashcannon  
+- darkpulse  
+- dracometeor  
+
+Scizor (F) @ Sitrus Berry  
+Ability: Technician  
+Tera Type: Steel  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- closecombat  
+- bulletpunch  
+- bugbite  
+- swordsdance  
+
+
+=== [gen9ou] Test [Gen 9] OU 2 ===
+
+Glalie (F) @ Heavy-Duty Boots  
+Ability: Inner Focus  
+Tera Type: Ground  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- taunt  
+- freezedry  
+- earthquake  
+- spikes  
+
+Mightyena (M) @ Life Orb  
+Ability: Intimidate  
+Tera Type: Dark  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- crunch  
+- howl  
+- suckerpunch  
+- playrough  
+
+Azelf @ Choice Specs  
+Ability: Levitate  
+Tera Type: Psychic  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- dazzlinggleam  
+- fireblast  
+- psyshock  
+- uturn  
+
+Regirock @ Leftovers  
+Ability: Clear Body  
+Tera Type: Fighting  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- bodypress  
+- stoneedge  
+- stealthrock  
+- thunderwave  
+
+Rotom (Rotom-Mow) @ Choice Scarf  
+Ability: Levitate  
+Tera Type: Grass  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- trick  
+- voltswitch  
+- leafstorm  
+- thunderbolt  
+
+Volbeat (M) @ Sitrus Berry  
+Ability: Prankster  
+Tera Type: Water  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- encore  
+- thunderwave  
+- tailwind  
+- lunge  
+
+
+=== [gen9ou] Test [Gen 9] OU 3 ===
+
+Altaria (M) @ Heavy-Duty Boots  
+Ability: Natural Cure  
+Tera Type: Steel  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- bravebird  
+- roost  
+- defog  
+- earthquake  
+
+Iron Moth @ Life Orb  
+Ability: Quark Drive  
+Tera Type: Fire  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+IVs: 0 Atk  
+- energyball  
+- protect  
+- sludgewave  
+- heatwave  
+
+Eiscue (F) @ Sitrus Berry  
+Ability: Ice Face  
+Tera Type: Water  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- liquidation  
+- ironhead  
+- bellydrum  
+- icespinner  
+
+Lurantis (M) @ Leftovers  
+Ability: Contrary  
+Tera Type: Grass  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- leafstorm  
+- superpower  
+- synthesis  
+- knockoff  
+
+Rhyperior (F) @ Weakness Policy  
+Ability: Solid Rock  
+Tera Type: Rock  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- rockpolish  
+- stoneedge  
+- megahorn  
+- earthquake  
+
+Luxray (F) @ Flame Orb  
+Ability: Guts  
+Tera Type: Electric  
+EVs: 84 HP / 84 Atk / 84 Def / 84 SpA / 84 SpD / 84 Spe  
+Serious Nature  
+- crunch  
+- facade  
+- wildcharge  
+- agility  
+
+
