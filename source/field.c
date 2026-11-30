@@ -75,8 +75,10 @@ void background_label(const char *path, char *out, size_t n) {
 void field_background(const Settings *s, const PSBattle *b, char *out, size_t n) {
 	if (s->background[0]) { snprintf(out, n, "%s", s->background); return; }
 	/* like the website: a set per generation, picked by the battle's number */
-	const char *num = strrchr(b->room, '-');
-	unsigned id = num ? (unsigned)strtoul(num + 1, NULL, 10) : 0;
+	/* the number at the end of the room ("battle-gen9ou-1234", "battle-gen9ou-offline5") */
+	const char *num = b->room + strlen(b->room);
+	while (num > b->room && num[-1] >= '0' && num[-1] <= '9') num--;
+	unsigned id = (unsigned)strtoul(num, NULL, 10);
 	const char *p = b->gen <= 1 ? "fx/bg-gen1.png" : b->gen <= 2 ? "fx/bg-gen2.png" :
 		b->gen <= 3 ? BG_THREE[id % N(BG_THREE)] : b->gen <= 4 ? BG_FOUR[id % N(BG_FOUR)] :
 		b->gen <= 5 ? BG_FIVE[id % N(BG_FIVE)] : BG_SIX[id % N(BG_SIX)];

@@ -26,14 +26,16 @@ typedef enum {
 	ACT_SOCIAL, ACT_SOCIAL_TAB, ACT_CONVO, ACT_FRIEND_ROW, ACT_ADD_FRIEND, ACT_REQUEST_ACCEPT, ACT_REQUEST_REJECT,
 	ACT_NEW_PM, ACT_REPLY, ACT_QUICK, ACT_PM_CHALLENGE, ACT_PM_WATCH, ACT_PM_FRIEND, ACT_PM_ACCEPT, ACT_PM_REJECT,
 	ACT_WATCH_ROOM, ACT_WATCH_SEARCH, ACT_WATCH_ALL, ACT_REFRESH,
-	ACT_BACKGROUND, ACT_PICK_BG
+	ACT_BACKGROUND, ACT_PICK_BG,
+	/* offline battles against the computer (offline.c) */
+	ACT_OFFLINE, ACT_OFF_GEN, ACT_OFF_TEAM, ACT_OFF_RANDOM, ACT_OFF_LEVEL, ACT_OFF_START, ACT_OFF_AGAIN, ACT_OFF_REMATCH
 } UIAction;
 
 typedef struct { UIAction act; int arg; bool enabled; float x, y, w, h; } UIButton;
 
 typedef enum {
 	VIEW_MAIN, VIEW_FORMATS, VIEW_TEAMS, VIEW_FORFEIT, VIEW_QUIT, VIEW_TARGET,
-	VIEW_SETTINGS, VIEW_TEAM_EDIT, VIEW_SET_EDIT, VIEW_PICK, VIEW_STATS, VIEW_CONFIRM,
+	VIEW_SETTINGS, VIEW_TEAM_EDIT, VIEW_SET_EDIT, VIEW_PICK, VIEW_STATS, VIEW_CONFIRM, VIEW_OFFLINE,
 	VIEW_SOCIAL, VIEW_CONVO, VIEW_BACKGROUNDS
 } UIView;
 
@@ -102,6 +104,17 @@ typedef struct {
 	/* top-screen notice for PMs and challenges */
 	char banner[200];
 	uint32_t banner_until;
+
+	/* offline battles (offline.c) */
+	char engine_dir[200];          /* the packed battle engine: romfs:/sim on the 3DS */
+	size_t engine_limit, engine_reset;
+	int off_gen, off_level;        /* level: 0 easy, 1 normal, 2 hard */
+	int off_team[2];               /* your team and the CPU's: an index in teams, -1 random */
+	char off_team_name[2][48];     /* the same by name, to find them again after a reload */
+	int offline_pick;              /* the team list is picking for offline: 1 yours, 2 the CPU's */
+	int off_battles;
+	char opp_saved_room[96];       /* the online battle whose opponent's team was last saved */
+	char opp_saved_name[48];
 
 	/* animation */
 	float hp_shown[2][PS_SLOTS];

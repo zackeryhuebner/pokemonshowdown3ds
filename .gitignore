@@ -6,3 +6,4 @@
 *.bnr
 # test screenshots and scratch
 test/shots*/
+build/

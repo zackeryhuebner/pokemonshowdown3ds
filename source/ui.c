@@ -352,10 +352,11 @@ static void draw_lobby(UI *ui, PSClient *c) {
 	y = 168;
 	int unread = ps_unread(c);
 	char t[32];
-	labeled(ui, ACT_CHALLENGE, 0, ready && f->challenge, 8, y, 98, 30, BUTTON, BLACK, 12, "Challenge");
-	labeled(ui, ACT_TEAMBUILDER, 0, !c->searching, 111, y, 98, 30, 0xCFE0F4FF, BLACK, 12, "Teambuilder");
-	uformat(t, sizeof t, unread || c->nrequests ? "Friends (%d)" : "Friends", unread + c->nrequests);
-	labeled(ui, ACT_SOCIAL, -1, true, 214, y, 98, 30, unread || c->nrequests ? 0xF0B0D0FF : 0xE4D8F4FF, BLACK, 12, t);
+	labeled(ui, ACT_CHALLENGE, 0, ready && f->challenge, 8, y, 73, 30, BUTTON, BLACK, 11, "Challenge");
+	labeled(ui, ACT_TEAMBUILDER, 0, !c->searching, 85, y, 73, 30, 0xCFE0F4FF, BLACK, 11, "Teambuilder");
+	uformat(t, sizeof t, unread || c->nrequests ? "Friends %d" : "Friends", unread + c->nrequests);
+	labeled(ui, ACT_SOCIAL, -1, true, 162, y, 73, 30, unread || c->nrequests ? 0xF0B0D0FF : 0xE4D8F4FF, BLACK, 11, t);
+	labeled(ui, ACT_OFFLINE, 0, !c->searching, 239, y, 73, 30, 0xE8D8B0FF, BLACK, 11, "vs CPU");
 	labeled(ui, ACT_SOCIAL, 2, true, 8, 204, 98, 30, BUTTON, BLACK, 12, "Watch");
 	labeled(ui, ACT_SETTINGS, 0, true, 111, 204, 98, 30, BUTTON, BLACK, 12, "Settings");
 	labeled(ui, ACT_QUIT_ASK, 0, true, 214, 204, 98, 30, BUTTON, BLACK, 12, "Quit");
@@ -524,13 +525,22 @@ static void draw_battle(UI *ui, PSClient *c) {
 	}
 	if (b->ended) {
 		g_text(160, 30, 18, WHITE, ALIGN_CENTER, "Battle over");
-		menu(ui, ACT_LEAVE, 0, true, 80, "Back to lobby");
+		float y = 70;
+		if (ps_is_local(c)) { menu(ui, ACT_OFF_AGAIN, 0, true, y, "Battle again"); y += 42; }
+		else if (ui->opp_saved_name[0] && !strcmp(ui->opp_saved_room, b->room)) {
+			char t[80];
+			uformat(t, sizeof t, "Rematch %s offline", ui->opp_saved_name);
+			labeled(ui, ACT_OFF_REMATCH, 0, true, 20, y, 280, 32, 0xE8D8B0FF, BLACK, 15, t);
+			y += 42;
+		}
+		menu(ui, ACT_LEAVE, 0, true, y, "Back to lobby");
 		footer(ui, c, false);
 		return;
 	}
 	if (!b->pending || b->unsupported) {
-		g_text(160, 40, 16, TEXT, ALIGN_CENTER, b->unsupported ? "Battle type not supported" : "Waiting for opponent...");
-		menu(ui, ACT_TIMER, 0, true, 90, "Start battle timer");
+		g_text(160, 40, 16, TEXT, ALIGN_CENTER, b->unsupported ? "Battle type not supported" :
+			ps_is_local(c) ? "The CPU is thinking..." : "Waiting for opponent...");
+		if (!ps_is_local(c)) menu(ui, ACT_TIMER, 0, true, 90, "Start battle timer");
 		footer(ui, c, true);
 		return;
 	}
@@ -565,7 +575,7 @@ static void draw_battle(UI *ui, PSClient *c) {
 	fit(5, 4, 13, 186, TEXT, ALIGN_LEFT, t);
 	if (self) g_text(236, 6, 10, MUTED, ALIGN_RIGHT, self->condition);
 	draw_moves(ui, c); /* first, so the cursor starts on a move */
-	labeled(ui, ACT_TIMER, 0, true, 242, 2, 74, 18, BUTTON, BLACK, 11, "Timer");
+	if (!ps_is_local(c)) labeled(ui, ACT_TIMER, 0, true, 242, 2, 74, 18, BUTTON, BLACK, 11, "Timer");
 	footer(ui, c, true);
 }
 
@@ -603,10 +613,11 @@ static void sync_state(UI *ui, PSClient *c) {
 		if (c->battle.room[0]) {
 			ui->show_log = false;
 			/* a battle that starts while you're in Friends/Messages/Watch takes you to it */
-			if (ui->view >= VIEW_SOCIAL && ui->view != VIEW_BACKGROUNDS) ui->view = VIEW_MAIN;
+			if ((ui->view >= VIEW_SOCIAL && ui->view != VIEW_BACKGROUNDS) || ui->view == VIEW_OFFLINE) ui->view = VIEW_MAIN;
 		}
 	}
-	bool in_battle = c->connected && b->room[0];
+	bool in_battle = ps_battle_live(c);
+	offline_sync(ui, c);
 	/* the format list needs the server; the teambuilder works offline */
 	if ((!c->connected || in_battle) && ui->view == VIEW_FORMATS) ui->view = ui->formats_for_team ? VIEW_TEAM_EDIT : VIEW_MAIN;
 	if (in_battle && ui->view == VIEW_TEAMS && !ui->teams_manage) ui->view = VIEW_MAIN;
@@ -629,11 +640,11 @@ static void sync_state(UI *ui, PSClient *c) {
 void ui_draw(UI *ui, PSClient *c) {
 	sync_state(ui, c);
 	const PSBattle *b = &c->battle;
-	bool in_battle = c->connected && b->room[0];
+	bool in_battle = ps_battle_live(c);
 	bool social = ui->view >= VIEW_SOCIAL;
 	bool tb = social || ui->view == VIEW_TEAMS || ui->view == VIEW_SETTINGS || ui->view == VIEW_TEAM_EDIT ||
 		ui->view == VIEW_SET_EDIT || ui->view == VIEW_PICK || ui->view == VIEW_STATS || ui->view == VIEW_CONFIRM;
-	bool picker = (c->connected && !in_battle && ui->view == VIEW_FORMATS) || tb;
+	bool picker = (c->connected && !in_battle && ui->view == VIEW_FORMATS) || tb || ui->view == VIEW_OFFLINE;
 
 	g_screen(0);
 	backdrop(TOP_W, 0);
@@ -654,25 +665,28 @@ void ui_draw(UI *ui, PSClient *c) {
 	if (in_battle && !tb) g_grad(0, 0, BOT_W, SCREEN_H, 0x505A6EFF, 0x3E4656FF);
 	else backdrop(BOT_W, 0);
 	ui->count = 0;
-	if (social) social_draw(ui, c);
+	if (ui->view == VIEW_OFFLINE) offline_draw(ui, c);
+	else if (social) social_draw(ui, c);
 	else if (tb) tb_draw(ui, c);
 	else if (ui->view == VIEW_QUIT || ui->view == VIEW_FORFEIT) {
 		bool quit = ui->view == VIEW_QUIT;
 		g_text(160, 40, 18, WHITE, ALIGN_CENTER, quit ? "Quit PMSD3ds?" : "Forfeit this battle?");
 		menu(ui, ACT_BACK, 0, true, 90, "No");
 		menu(ui, quit ? ACT_QUIT : ACT_FORFEIT_YES, 0, true, 134, "Yes");
-	} else if (!c->connected) {
-		menu(ui, ACT_CONNECT, 0, true, 50, "Connect to Showdown");
-		menu(ui, ACT_TEAMBUILDER, 0, true, 94, "Teambuilder");
-		menu(ui, ACT_SETTINGS, 0, true, 138, "Settings");
-		menu(ui, ACT_QUIT, 0, true, 182, "Quit");
+	} else if (!c->connected && !in_battle) {
+		menu(ui, ACT_CONNECT, 0, true, 26, "Connect to Showdown");
+		menu(ui, ACT_OFFLINE, 0, true, 68, "Battle the CPU (offline)");
+		menu(ui, ACT_TEAMBUILDER, 0, true, 110, "Teambuilder");
+		menu(ui, ACT_SETTINGS, 0, true, 152, "Settings");
+		menu(ui, ACT_QUIT, 0, true, 194, "Quit");
 	} else if (in_battle) draw_battle(ui, c);
 	else if (!c->named) {
 		menu(ui, ACT_GUEST, 0, c->challstr[0], 30, c->challstr[0] ? "Pick an unregistered name" : "Logging in...");
 		menu(ui, ACT_LOGIN, 0, c->challstr[0], 74, "Log in with password");
 		menu(ui, ACT_TEAMBUILDER, 0, true, 118, "Teambuilder");
 		menu(ui, ACT_SETTINGS, 0, true, 162, "Settings");
-		labeled(ui, ACT_QUIT_ASK, 0, true, 20, 204, 280, 30, BUTTON, BLACK, 14, "Quit");
+		labeled(ui, ACT_OFFLINE, 0, true, 20, 204, 136, 30, 0xE8D8B0FF, BLACK, 14, "vs CPU");
+		labeled(ui, ACT_QUIT_ASK, 0, true, 164, 204, 136, 30, BUTTON, BLACK, 14, "Quit");
 	} else if (ui->view == VIEW_FORMATS) draw_formats(ui, c);
 	else draw_lobby(ui, c);
 
@@ -691,6 +705,10 @@ void ui_init(UI *ui, const char *team_dir) {
 	memset(ui, 0, sizeof *ui);
 	ui->team = -1;
 	ui->edit_index = -1;
+	ui->off_gen = 9;
+	ui->off_level = 1;
+	ui->off_team[0] = ui->off_team[1] = -1;
+	snprintf(ui->engine_dir, sizeof ui->engine_dir, "romfs/sim");
 	settings_default(&ui->settings);
 	snprintf(ui->team_dir, sizeof ui->team_dir, "%s", team_dir);
 	ui_reload_teams(ui);
@@ -735,6 +753,7 @@ int ui_button_at(const UI *ui, int x, int y) {
 }
 
 void ui_back(UI *ui, PSClient *c) {
+	if (ui->view == VIEW_OFFLINE) { ui->view = VIEW_MAIN; ui->cursor = 0; return; }
 	if (ui->view >= VIEW_SOCIAL) { social_back(ui); return; }
 	if (ui->challenge_pending && ui->view == VIEW_TEAMS) { ui->challenge_pending = false; ui->view = VIEW_CONVO; return; }
 	if (ui->view >= VIEW_SETTINGS || ui->view == VIEW_TEAMS || (ui->view == VIEW_FORMATS && ui->formats_for_team)) {
@@ -848,6 +867,7 @@ UINeed ui_activate(UI *ui, PSClient *c, int index) {
 		break;
 	case ACT_TEAMS: ui->view = VIEW_TEAMS; ui->teams_manage = false; ui->page = 0; break;
 	case ACT_PICK_TEAM:
+		if (ui->offline_pick) { offline_team_picked(ui, b.arg); break; }
 		if (ui->teams_manage) { tb_open_team(ui, b.arg); break; }
 		ui->team = b.arg;
 		snprintf(ui->team_name, sizeof ui->team_name, "%s", ui->teams[b.arg].name);
@@ -884,7 +904,9 @@ UINeed ui_activate(UI *ui, PSClient *c, int index) {
 	case ACT_FORFEIT: ui->view = VIEW_FORFEIT; break;
 	case ACT_FORFEIT_YES: ps_send(c, c->battle.room, "/forfeit"); ui->view = VIEW_MAIN; break;
 	case ACT_LEAVE: ps_leave_battle(c); ui->show_log = false; break;
-	default: return b.act >= ACT_SOCIAL ? social_activate(ui, c, b) : tb_activate(ui, c, b);
+	default:
+		if (b.act >= ACT_OFFLINE) return offline_activate(ui, c, b);
+		return b.act >= ACT_SOCIAL ? social_activate(ui, c, b) : tb_activate(ui, c, b);
 	}
 	return UI_DONE;
 }

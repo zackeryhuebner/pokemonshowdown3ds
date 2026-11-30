@@ -333,16 +333,20 @@ static void team_top(const Team *t, float y0) {
 }
 
 static void draw_teams(UI *ui, PSClient *c) {
-	const char *want = ui->accepting ? c->challenge_format : ui->format;
+	char gen_prefix[8];
+	snprintf(gen_prefix, sizeof gen_prefix, "gen%d", ui->off_gen);
+	const char *want = ui->offline_pick ? gen_prefix : ui->accepting ? c->challenge_format : ui->format;
+	size_t want_len = ui->offline_pick ? strlen(gen_prefix) : strlen(want) + 1;   /* offline: any format of that generation */
 	int pages = ui->nteams ? (ui->nteams + 5) / 6 : 1;
 	ui->page = (ui->page % pages + pages) % pages;
 	fit(160, 4, 14, 310, WHITE, ALIGN_CENTER,
+		ui->offline_pick == 1 ? "Pick your team" : ui->offline_pick == 2 ? "Pick the CPU's team" :
 		ui->teams_manage ? "Teambuilder" : ui->accepting ? "Pick a team to accept with" : "Pick a team");
 	/* when picking, teams for this format come first */
 	int order[TEAM_MAX], n = 0, highlighted = -1;
 	for (int pass = 0; pass < 2; pass++)
 		for (int t = 0; t < ui->nteams; t++)
-			if (ui->teams_manage ? !pass : (strcmp(ui->teams[t].format, want) != 0) == pass) order[n++] = t;
+			if (ui->teams_manage ? !pass : (strncmp(ui->teams[t].format, want, want_len) != 0) == pass) order[n++] = t;
 	for (int k = 0; k < 6 && ui->page * 6 + k < n; k++) {
 		int t = order[ui->page * 6 + k];
 		const Team *team = &ui->teams[t];
@@ -351,7 +355,7 @@ static void draw_teams(UI *ui, PSClient *c) {
 		fit(12, y + 6, 13, 196, WHITE, ALIGN_LEFT, team->name);
 		char info[64];
 		uformat(info, sizeof info, "%s  %d", team->format, team->count);
-		fit(308, y + 7, 11, 96, !ui->teams_manage && !strcmp(team->format, want) ? GOLD : MUTED, ALIGN_RIGHT, info);
+		fit(308, y + 7, 11, 96, !ui->teams_manage && !strncmp(team->format, want, want_len) ? GOLD : MUTED, ALIGN_RIGHT, info);
 		if (i == ui->cursor) highlighted = t;
 		cursor_mark(ui, i);
 	}
@@ -870,7 +874,12 @@ void tb_sync(UI *ui, PSClient *c) {
 
 void tb_back(UI *ui) {
 	switch (ui->view) {
-	case VIEW_TEAMS: ui->view = VIEW_MAIN; ui->accepting = false; ui->page = 0; break;
+	case VIEW_TEAMS:
+		ui->view = ui->offline_pick ? VIEW_OFFLINE : VIEW_MAIN;
+		ui->offline_pick = 0;
+		ui->accepting = false;
+		ui->page = 0;
+		break;
 	case VIEW_SETTINGS: ui->view = VIEW_MAIN; break;
 	case VIEW_TEAM_EDIT:
 		if (ui->edit_dirty && ui->edit.count) confirm(ui, CONFIRM_SAVE);

@@ -57,6 +57,13 @@ void social_back(UI *ui);
 void social_sync(UI *ui, PSClient *c);
 void banner_draw(UI *ui);
 
+/* offline battles (offline.c) */
+void offline_draw(UI *ui, PSClient *c);
+UINeed offline_activate(UI *ui, PSClient *c, UIButton b);
+void offline_sync(UI *ui, PSClient *c);
+void offline_team_picked(UI *ui, int team);
+void offline_shutdown(void);
+
 /* teambuilder screens (tb.c) */
 void tb_draw(UI *ui, PSClient *c);
 UINeed tb_activate(UI *ui, PSClient *c, UIButton b);
