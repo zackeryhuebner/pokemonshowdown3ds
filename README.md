@@ -18,13 +18,6 @@ Download `showdown3ds.3dsx` from the [Releases](../../releases) page.
 The app opens straight to the lobby: it connects, logs in with the saved
 session, and picks the last format you played with the team you last used for it.
 
-### Installing as a CIA (HOME menu icon)
-The `.3dsx` shows its icon in the Homebrew Launcher. To get a HOME menu icon,
-build a `.cia` yourself. It needs two community tools that are not part of devkitPro:
-`bannertool` and `makerom` (both on GitHub; download their release binaries and put
-them on your PATH). Then run `make cia` and install `showdown3ds.cia` with FBI.
-The icon, banner and banner jingle are in `meta/` (`tools/make-icon.py` draws them).
-
 ## Controls
 - Touch the bottom screen, or D-pad / Circle Pad / C-stick + A. Holding a
   direction repeats.
@@ -85,9 +78,6 @@ Lobby > Teambuilder. New makes a team; tap a team to edit it.
 - Lobby music: an original tune made by the app.
 - Cries when Pokemon are sent out or faint, and button sounds.
 Each can be switched off in Settings, with separate music and sound volumes.
-
-## Not included
-4-player multi battles by challenge, best-of-3 series screens, replays and chat rooms.
 
 ## Build
 devkitPro with `3ds-dev 3ds-curl 3ds-mbedtls 3ds-jansson 3ds-libpng 3ds-libjpeg-turbo 3ds-giflib 3ds-mpg123`,
