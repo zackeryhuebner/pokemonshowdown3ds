@@ -27,6 +27,12 @@ AccessControlInfo:
   FileSystemAccess:
     - DirectSdmc
   IoAccessControl:
+  # mappings the Homebrew Launcher's host title has and a standalone title must ask for
+  IORegisterMapping:
+    - 1ff50000-1ff57fff   # DSP memory (sound)
+    - 1ff70000-1ff77fff
+  MemoryMapping:
+    - 1f000000-1f5fffff:r # VRAM
   IdealProcessor          : 0
   AffinityMask            : 1
   Priority                : 16
