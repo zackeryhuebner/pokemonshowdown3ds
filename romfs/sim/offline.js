@@ -9,6 +9,82 @@
 'use strict';
 globalThis.global = globalThis;   /* Node's name for it */
 
+/* ---------------- a self-check of the iteration the engine leans on ----------------
+   On one console, Uint8Array.from never saw the end of a 12-item array. These checks are capped,
+   so a broken iterator shows up here instead of eating all memory; the results go into the error
+   report (__probe), and JavaScript stand-ins replace whatever is broken. */
+(function () {
+	var out = [], fixes = [];
+	function t(name, f) {
+		try { out.push(name + ':' + f()); }
+		catch (e) { out.push(name + '!' + (e == null ? 'null' : e.message || e)); }
+	}
+	function steps(it) {   /* the first few results, one letter each; D = done */
+		var s = '', n = 0, r;
+		do {
+			r = it.next();
+			s += r.done ? 'D' : r.value === undefined ? 'u' : String(r.value).charAt(0);
+		} while (!r.done && ++n < 6);
+		return s;
+	}
+	function hidden(obj, key, fn) {
+		Object.defineProperty(obj, key, {value: fn, writable: true, configurable: true, enumerable: false});
+	}
+	var ai = '', si = '';
+	t('ai', function () { return ai = steps([7, 8, 9][Symbol.iterator]()); });      /* 789D */
+	t('si', function () { return si = steps('abc'[Symbol.iterator]()); });          /* abcD */
+	t('mi', function () { return steps([1, 2].map(function (x) { return x; })[Symbol.iterator]()); });   /* 12D */
+	t('ln', function () { return [1, 2].map(function (x) { return x; }).length; });                    /* 2 */
+	t('fo', function () { var n = 0; for (var x of [1, 2, 3]) if (++n > 9) break; return n; });         /* 3 */
+	t('u8', function () { return new Uint8Array(3).length; });                                          /* 3 */
+	t('of', function () { return Uint8Array.of(1, 2, 3).length; });                                     /* 3 */
+	t('al', function () { return Uint8Array.from({length: 2, 0: 1, 1: 2}).length; });                   /* 2 */
+	if (ai !== '789D') {
+		var values = function () {
+			var a = this, i = 0;
+			var it = {next: function () { return i < a.length ? {value: a[i++], done: false} : {value: undefined, done: true}; }};
+			it[Symbol.iterator] = function () { return this; };
+			return it;
+		};
+		hidden(Array.prototype, 'values', values);
+		hidden(Array.prototype, Symbol.iterator, values);
+		fixes.push('array');
+	}
+	if (si !== 'abcD') {
+		hidden(String.prototype, Symbol.iterator, function () {
+			var s = String(this), i = 0;
+			var it = {next: function () {
+				if (i >= s.length) return {value: undefined, done: true};
+				var c = String.fromCodePoint(s.codePointAt(i));
+				i += c.length;
+				return {value: c, done: false};
+			}};
+			it[Symbol.iterator] = function () { return this; };
+			return it;
+		});
+		fixes.push('string');
+	}
+	/* typed arrays' from, in plain JavaScript: cheap, and only used for a few constants */
+	var TypedArray = Object.getPrototypeOf(Uint8Array);
+	hidden(TypedArray, 'from', function (items, mapfn, thisArg) {
+		var list = [], i;
+		var method = items == null ? undefined : items[Symbol.iterator];
+		if (typeof method === 'function') {
+			var it = method.call(items), r;
+			while (!(r = it.next()).done) list.push(r.value);
+		} else {
+			var o = Object(items), n = o.length >>> 0;
+			for (i = 0; i < n; i++) list.push(o[i]);
+		}
+		var ta = new this(list.length);
+		for (i = 0; i < list.length; i++) ta[i] = mapfn ? mapfn.call(thisArg, list[i], i) : list[i];
+		return ta;
+	});
+	fixes.push('from');
+	t('uf', function () { return Uint8Array.from([..."ab"].map(function (c) { return c.charCodeAt(0); })).join('.'); });   /* 97.98 */
+	globalThis.__probe = out.join(' ') + ' fix:' + fixes.join(',');
+})();
+
 /* ---------------- a small CommonJS loader ---------------- */
 
 var MODS = JSON.parse(__read('mods.json'));

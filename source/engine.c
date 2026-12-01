@@ -119,7 +119,7 @@ static void take_exception(void) {
 	const char *msg = JS_ToCString(ctx, e);
 	JSValue stack = JS_GetPropertyStr(ctx, e, "stack");
 	const char *st = JS_IsUndefined(stack) ? NULL : JS_ToCString(ctx, stack);
-	char note[320] = "";
+	char note[440] = "";
 	bool oom = !msg || !strcmp(msg, "null") || !strcmp(msg, "[uninitialized]") || strstr(msg, "out of memory") || strstr(msg, "Engine threw");
 	last_oom = oom;
 	if (oom) {
@@ -131,7 +131,12 @@ static void take_exception(void) {
 		len += (size_t)snprintf(note + len, sizeof note - len, "\nRefused %u: last %lu B by %08lx (QJS %.1f MB), throw %08lx, null %u",
 			js_oom_count, (unsigned long)js_oom_size, (unsigned long)(uintptr_t)js_oom_at, (double)js_oom_tracked / 1048576,
 			(unsigned long)(uintptr_t)js_oom_throw, js_oom_null);
-		(void)len;
+		/* offline.js's checks of iteration, run before anything loads */
+		JSValue g = JS_GetGlobalObject(ctx), pr = JS_GetPropertyStr(ctx, g, "__probe");
+		const char *ps = JS_IsString(pr) ? JS_ToCString(ctx, pr) : NULL;
+		if (ps) { snprintf(note + len, sizeof note - len, "\nChecks %s", ps); JS_FreeCString(ctx, ps); }
+		JS_FreeValue(ctx, pr);
+		JS_FreeValue(ctx, g);
 	}
 	char buf[620];
 	/* the loader's own stack says nothing when offline.js already named the module */
