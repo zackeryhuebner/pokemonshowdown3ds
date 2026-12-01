@@ -2004,6 +2004,13 @@ static void js_arena_free_all(JSRuntime *rt)
     }
 }
 
+/* PMSD3ds: where the last refused allocation came from, for the engine's error report */
+size_t js_oom_size, js_oom_tracked;
+const void *js_oom_at, *js_oom_throw;
+unsigned js_oom_count, js_oom_null;
+#define JS_OOM_NOTE(rt_, n) do { js_oom_count++; js_oom_size = (n); \
+        js_oom_tracked = (rt_)->malloc_state.malloc_size; js_oom_at = __builtin_return_address(0); } while (0)
+
 void *js_calloc_rt(JSRuntime *rt, size_t count, size_t size)
 {
     void *ptr;
@@ -2018,12 +2025,16 @@ void *js_calloc_rt(JSRuntime *rt, size_t count, size_t size)
 
     s = &rt->malloc_state;
     /* When malloc_limit is 0 (unlimited), malloc_limit - 1 will be SIZE_MAX. */
-    if (unlikely(s->malloc_size + (count * size) > s->malloc_limit - 1))
+    if (unlikely(s->malloc_size + (count * size) > s->malloc_limit - 1)) {
+        JS_OOM_NOTE(rt, count * size);
         return NULL;
+    }
 
     ptr = js_arena_calloc(rt, count, size);
-    if (!ptr)
+    if (!ptr) {
+        JS_OOM_NOTE(rt, count * size);
         return NULL;
+    }
 
     s->malloc_count++;
     s->malloc_size += js_arena_usable_size(rt, ptr) + MALLOC_OVERHEAD;
@@ -2041,12 +2052,16 @@ void *js_malloc_rt(JSRuntime *rt, size_t size)
 
     s = &rt->malloc_state;
     /* When malloc_limit is 0 (unlimited), malloc_limit - 1 will be SIZE_MAX. */
-    if (unlikely(s->malloc_size + size > s->malloc_limit - 1))
+    if (unlikely(s->malloc_size + size > s->malloc_limit - 1)) {
+        JS_OOM_NOTE(rt, size);
         return NULL;
+    }
 
     ptr = js_arena_malloc(rt, size);
-    if (!ptr)
+    if (!ptr) {
+        JS_OOM_NOTE(rt, size);
         return NULL;
+    }
 
     s->malloc_count++;
     s->malloc_size += js_arena_usable_size(rt, ptr) + MALLOC_OVERHEAD;
@@ -2088,12 +2103,16 @@ void *js_realloc_rt(JSRuntime *rt, void *ptr, size_t size)
     old_size = js_arena_usable_size(rt, ptr);
     s = &rt->malloc_state;
     /* When malloc_limit is 0 (unlimited), malloc_limit - 1 will be SIZE_MAX. */
-    if (s->malloc_size + size - old_size > s->malloc_limit - 1)
+    if (s->malloc_size + size - old_size > s->malloc_limit - 1) {
+        JS_OOM_NOTE(rt, size);
         return NULL;
+    }
 
     ptr = js_arena_realloc(rt, ptr, size);
-    if (!ptr)
+    if (!ptr) {
+        JS_OOM_NOTE(rt, size);
         return NULL;
+    }
 
     s->malloc_size += js_arena_usable_size(rt, ptr) - old_size;
     return ptr;
@@ -8691,6 +8710,7 @@ JS_ThrowError2(JSContext *ctx, JSErrorEnum error_num, bool add_backtrace,
     obj = JS_MakeError(ctx, error_num, add_backtrace, fmt, ap);
     if (unlikely(JS_IsException(obj))) {
         /* out of memory: throw JS_NULL to avoid recursing */
+        js_oom_null++;
         obj = JS_NULL;
     }
     return JS_Throw(ctx, obj);
@@ -8802,9 +8822,10 @@ static int JS_ThrowTypeErrorReadOnly(JSContext *ctx, int flags, JSAtom atom)
     }
 }
 
-JSValue JS_ThrowOutOfMemory(JSContext *ctx)
+__attribute__((noinline)) JSValue JS_ThrowOutOfMemory(JSContext *ctx)
 {
     JSRuntime *rt = ctx->rt;
+    js_oom_throw = __builtin_return_address(0);
     if (!rt->in_out_of_memory) {
         rt->in_out_of_memory = true;
         JS_ThrowInternalError(ctx, "out of memory");

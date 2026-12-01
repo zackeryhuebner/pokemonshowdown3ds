@@ -52,7 +52,11 @@ static Job *jobs;
 static size_t njobs, jobs_cap;
 static volatile EngineState state = ENGINE_CLOSED;
 static volatile bool working, quit;
-static char error[400];
+static char error[1024];
+/* kept by the QuickJS copy in source/quickjs: the last allocation it refused */
+extern size_t js_oom_size, js_oom_tracked;
+extern const void *js_oom_at, *js_oom_throw;
+extern unsigned js_oom_count, js_oom_null;
 static char *team_result;
 static size_t memory_used;
 static bool started;
@@ -63,6 +67,14 @@ static JSRuntime *rt;
 static JSContext *ctx;
 static char base[200];
 static size_t limit, reset_above, active_limit;
+static bool plain;  /* set by the first try failing */
+static bool last_oom;  /* the last error was running out of memory */
+/* for the error report when the engine fails: what the allocator saw, and what was loading */
+static size_t live, failed_size;
+static unsigned failed;
+static char loading[64];
+static char stage[32];   /* how the module being loaded got on: bytecode, source */
+
 static int loaded_gen;
 
 static EngineEmit emit_fn;
@@ -107,25 +119,29 @@ static void take_exception(void) {
 	const char *msg = JS_ToCString(ctx, e);
 	JSValue stack = JS_GetPropertyStr(ctx, e, "stack");
 	const char *st = JS_IsUndefined(stack) ? NULL : JS_ToCString(ctx, stack);
-	char note[160] = "";
-	bool oom = !msg || !strcmp(msg, "null") || strstr(msg, "out of memory");
+	char note[440] = "";
+	bool oom = !msg || !strcmp(msg, "null") || !strcmp(msg, "[uninitialized]") || strstr(msg, "out of memory") || strstr(msg, "Engine threw");
+	last_oom = oom;
 	if (oom) {
-		/* how full things were, to tell the engine's own cap apart from the 3DS running out */
-		JSMemoryUsage u;
-		JS_ComputeMemoryUsage(rt, &u);
-		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f of %.1f MB",
-			(double)u.malloc_size / 1048576, (double)active_limit / 1048576);
-#ifdef __3DS__
-		struct mallinfo mi = mallinfo();   /* the whole app's heap, and the one for textures */
-		snprintf(note + len, sizeof note - len, ", heap %.1f of %.1f MB used, linear %.1f of %.1f MB free",
-			(double)(mi.arena - mi.fordblks) / 1048576, (double)envGetHeapSize() / 1048576,
-			(double)linearSpaceFree() / 1048576, (double)envGetLinearHeapSize() / 1048576);
-#else
-		(void)len;
-#endif
+		/* enough to tell the engine's cap, the 3DS running out and anything else apart */
+		size_t len = (size_t)snprintf(note, sizeof note, "\nEngine %.1f/%.1f MB%s, %u failed (%u B), %s [%s]",
+			(double)live / 1048576, (double)active_limit / 1048576, plain ? " (plain)" : "", failed, (unsigned)failed_size,
+			loading[0] ? (strrchr(loading, '/') ? strrchr(loading, '/') + 1 : loading) : "start", stage);
+		/* the code addresses are looked up in this build's .elf */
+		len += (size_t)snprintf(note + len, sizeof note - len, "\nRefused %u: last %lu B by %08lx (QJS %.1f MB), throw %08lx, null %u",
+			js_oom_count, (unsigned long)js_oom_size, (unsigned long)(uintptr_t)js_oom_at, (double)js_oom_tracked / 1048576,
+			(unsigned long)(uintptr_t)js_oom_throw, js_oom_null);
+		/* offline.js's checks of iteration, run before anything loads */
+		JSValue g = JS_GetGlobalObject(ctx), pr = JS_GetPropertyStr(ctx, g, "__probe");
+		const char *ps = JS_IsString(pr) ? JS_ToCString(ctx, pr) : NULL;
+		if (ps) { snprintf(note + len, sizeof note - len, "\nChecks %s", ps); JS_FreeCString(ctx, ps); }
+		JS_FreeValue(ctx, pr);
+		JS_FreeValue(ctx, g);
 	}
-	char buf[400];
-	snprintf(buf, sizeof buf, "%s%s%s%.250s", oom ? "Out of memory" : msg, note, st ? "\n" : "", st ? st : "");
+	char buf[620];
+	/* the loader's own stack says nothing when offline.js already named the module */
+	if (st && msg && strstr(msg, "Engine threw")) { JS_FreeCString(ctx, st); st = NULL; }
+	snprintf(buf, sizeof buf, "%.120s%s%s%.160s", oom ? (msg && strcmp(msg, "null") ? msg : "Engine error (no error object)") : msg, note, st ? "\n" : "", st ? st : "");
 	set_error(buf);
 	if (st) JS_FreeCString(ctx, st);
 	if (msg) JS_FreeCString(ctx, msg);
@@ -193,26 +209,34 @@ static JSValue js_load(JSContext *c, JSValueConst this_val, int argc, JSValueCon
 	char path[400], name[300];
 	full_path(rel, path, sizeof path);
 	snprintf(name, sizeof name, "/%s", rel);
+	snprintf(loading, sizeof loading, "%s", rel);
+	snprintf(stage, sizeof stage, "start");
 	JS_FreeCString(c, rel);
 	size_t n = strlen(path), len;
-	if (n > 3 && !strcmp(path + n - 3, ".js") && n + 2 < sizeof path) {
+	/* the plain retry reads sources only, in case the bytecode is what fails on the console */
+	if (!plain && n > 3 && !strcmp(path + n - 3, ".js") && n + 2 < sizeof path) {
 		strcpy(path + n - 3, ".qbc");
 		char *bc = read_file(path, &len);
 		strcpy(path + n - 3, ".js");
 		if (bc) {
+			snprintf(stage, sizeof stage, "bc read");
 			JSValue obj = JS_ReadObject(c, (const uint8_t *)bc, len, JS_READ_OBJ_BYTECODE);
+			snprintf(stage, sizeof stage, JS_IsException(obj) ? "bc bad" : "bc ok");
 		if (getenv("ENGINE_TRACE")) fprintf(stderr, "bytecode %s: %s\n", path, JS_IsException(obj) ? "FAILED" : "ok");
 			free(bc);
 			if (!JS_IsException(obj)) {
 				JSValue fn = JS_EvalFunction(c, obj);   /* frees obj */
-				if (!JS_IsException(fn)) return fn;
+				if (!JS_IsException(fn)) { snprintf(stage, sizeof stage, "bc run"); return fn; }
+				snprintf(stage, sizeof stage, "bc eval bad");
 			}
 			JS_FreeValue(c, JS_GetException(c));   /* bytecode from another QuickJS version: use the source */
 		}
 	}
 	char *src = read_file(path, &len);
 	if (!src) return JS_NULL;
+	snprintf(stage, sizeof stage, "src");
 	JSValue fn = compile_source(c, src, len, name);
+	if (JS_IsException(fn)) snprintf(stage, sizeof stage, "src bad");
 	free(src);
 	return fn;
 }
@@ -263,7 +287,7 @@ static void core_free(void) {
 static int random_bytes(void *opaque, uint8_t *buf, size_t len) {
 	(void)opaque;
 #ifdef __3DS__
-	if (R_SUCCEEDED(sslcGenerateRandomData(buf, (u32)len))) return 0;
+	if (!plain && R_SUCCEEDED(sslcGenerateRandomData(buf, (u32)len))) return 0;
 	uint64_t x = svcGetSystemTick() | 1;
 #else
 	static uint64_t calls;
@@ -280,35 +304,53 @@ static int random_bytes(void *opaque, uint8_t *buf, size_t len) {
 
 /* each block carries its size in front, so the memory limit counts exactly what QuickJS holds,
    whatever the C library can tell about its blocks */
+
 #define HEAD 8
 static void *mem_malloc(void *opaque, size_t size) {
 	(void)opaque;
-	unsigned char *p = malloc(size + HEAD);
-	if (!p) return NULL;
+	unsigned char *p = size < ((size_t)-1 - HEAD) ? malloc(size + HEAD) : NULL;
+	if (!p) { failed++; failed_size = size; return NULL; }
 	*(size_t *)p = size;
+	live += size;
 	return p + HEAD;
 }
 static void *mem_calloc(void *opaque, size_t count, size_t size) {
-	if (size && count > ((size_t)-1 - HEAD) / size) return NULL;
+	if (size && count > ((size_t)-1 - HEAD) / size) { failed++; failed_size = (size_t)-1; return NULL; }
 	void *p = mem_malloc(opaque, count * size);
 	if (p) memset(p, 0, count * size);
 	return p;
 }
-static void mem_free(void *opaque, void *ptr) { (void)opaque; if (ptr) free((unsigned char *)ptr - HEAD); }
+static void mem_free(void *opaque, void *ptr) {
+	(void)opaque;
+	if (!ptr) return;
+	unsigned char *p = (unsigned char *)ptr - HEAD;
+	live -= *(size_t *)p;
+	free(p);
+}
 static void *mem_realloc(void *opaque, void *ptr, size_t size) {
 	(void)opaque;
 	if (!ptr) return mem_malloc(opaque, size);
-	unsigned char *p = realloc((unsigned char *)ptr - HEAD, size + HEAD);
-	if (!p) return NULL;
+	unsigned char *old = (unsigned char *)ptr - HEAD;
+	size_t was = *(size_t *)old;
+	unsigned char *p = size < ((size_t)-1 - HEAD) ? realloc(old, size + HEAD) : NULL;
+	if (!p) { failed++; failed_size = size; return NULL; }
 	*(size_t *)p = size;
+	live += size - was;
 	return p + HEAD;
 }
 static size_t mem_usable(const void *ptr) { return ptr ? *(const size_t *)((const unsigned char *)ptr - HEAD) : 0; }
 static const JSMallocFunctions MEMORY = {mem_calloc, mem_malloc, mem_free, mem_realloc, mem_usable};
 
 static bool core_init(void) {
-	JSRuntimeOptions options = {.version = JS_RUNTIME_OPTIONS_VERSION, .malloc_functions = &MEMORY,
+	/* plain: QuickJS's own allocator and no cap, the second try if the first fails */
+	JSRuntimeOptions options = {.version = JS_RUNTIME_OPTIONS_VERSION, .malloc_functions = plain ? NULL : &MEMORY,
 		.random_bytes = random_bytes};
+	live = failed_size = 0;
+	failed = 0;
+	js_oom_size = js_oom_tracked = 0;
+	js_oom_at = js_oom_throw = NULL;
+	js_oom_count = js_oom_null = 0;
+	loading[0] = 0;
 	rt = JS_NewRuntime3(&options);
 	if (!rt) { set_error("Not enough memory to start the battle engine."); return false; }
 	active_limit = limit;
@@ -320,8 +362,16 @@ static bool core_init(void) {
 		if (!active_limit || active_limit > room) active_limit = room;
 	}
 #endif
+	if (plain) active_limit = 0;
 	if (active_limit) JS_SetMemoryLimit(rt, active_limit);
+#ifdef __3DS__
+	/* QuickJS finds the stack with __builtin_frame_address, which can't be trusted in this ARM build:
+	   a bad value makes every call look like a stack overflow, and the error itself can't be built.
+	   The engine's code is shallow, and the thread has its own 1 MB stack. */
+	JS_SetMaxStackSize(rt, 0);
+#else
 	JS_SetMaxStackSize(rt, STACK_SIZE - 128 * 1024);
+#endif
 	ctx = JS_NewContext(rt);
 	if (!ctx) { core_free(); set_error("Not enough memory to start the battle engine."); return false; }
 	JSValue global = JS_GetGlobalObject(ctx);
@@ -369,43 +419,88 @@ static int format_gen(const char *text) {
 	return !strncmp(text, "gen", 3) && text[3] >= '1' && text[3] <= '9' ? text[3] - '0' : 9;
 }
 
-static void run(Job *job) {
+static bool run_once(Job *job) {
+	JSValue r = JS_UNDEFINED;
 	if (job->kind == JOB_START) {
 		/* a heap full of other generations' data: start afresh for this one */
 		int gen = format_gen(job->text);
 		if (reset_above && loaded_gen && gen != loaded_gen && engine_memory_used() > reset_above) {
 			core_free();
-			if (!core_init()) { state = ENGINE_FAILED; return; }
+			if (!core_init()) { state = ENGINE_FAILED; return true; }
 		}
 		loaded_gen = gen;
 		JS_RunGC(rt);   /* the last battle's leftovers */
-		JS_FreeValue(ctx, call("offline_start", job->text));
+		r = call("offline_start", job->text);
 	} else if (job->kind == JOB_SEND) {
-		JS_FreeValue(ctx, call("offline_send", job->text));
+		r = call("offline_send", job->text);
 	} else if (job->kind == JOB_WARM) {
 		int gen = format_gen(job->text);
 		if (reset_above && loaded_gen && gen != loaded_gen && engine_memory_used() > reset_above) {
 			core_free();
-			if (!core_init()) { state = ENGINE_FAILED; return; }
+			if (!core_init()) { state = ENGINE_FAILED; return true; }
 		}
 		loaded_gen = gen;
-		JS_FreeValue(ctx, call("offline_warm", job->text));
+		r = call("offline_warm", job->text);
 	} else {
-		JSValue r = call("offline_team", job->text);
+		r = call("offline_team", job->text);
 		const char *s = JS_IsException(r) ? NULL : JS_ToCString(ctx, r);
 		char *copy = strdup(s ? s : "");
 		if (s) JS_FreeCString(ctx, s);
-		JS_FreeValue(ctx, r);
 		lock();
 		free(team_result);
 		team_result = copy;
 		unlock();
 	}
+	bool ok = !JS_IsException(r);
+	JS_FreeValue(ctx, r);
+	return ok;
+}
+
+static void run(Job *job) {
+	last_oom = false;
+	if (run_once(job) || !last_oom || plain || job->kind == JOB_SEND) return;
+	/* out of memory with the engine's own allocator and cap: once more the plain way */
+	char first[620];
+	lock();
+	snprintf(first, sizeof first, "%s", error);
+	unlock();
+	core_free();
+	plain = true;
+	if (!core_init()) { set_error(first); state = ENGINE_FAILED; return; }
+	set_error("");
+	if (!run_once(job)) {
+		char second[620];
+		lock();
+		snprintf(second, sizeof second, "%s", error);
+		unlock();
+		char both[1024];
+		snprintf(both, sizeof both, "%.480s\nRetry without bytecode:\n%.480s", first, second);
+		set_error(both);
+	}
 }
 
 static void worker_main(void *arg) {
 	(void)arg;
-	state = core_init() ? ENGINE_READY : ENGINE_FAILED;
+	if (getenv("ENGINE_PLAIN")) plain = true;
+	bool ok = core_init();
+	if (!ok) {   /* once more the plain way; if that fails too, the first report is the useful one */
+		char first[620];
+		lock();
+		snprintf(first, sizeof first, "%s", error);
+		unlock();
+		plain = true;
+		ok = core_init();
+		if (ok) set_error("");
+		else {   /* both reports: the second one read sources only, no bytecode */
+			char second[620], both[1024];
+			lock();
+			snprintf(second, sizeof second, "%s", error);
+			unlock();
+			snprintf(both, sizeof both, "%.480s\nRetry without bytecode:\n%.480s", first, second);
+			set_error(both);
+		}
+	}
+	state = ok ? ENGINE_READY : ENGINE_FAILED;
 	while (!quit) {
 		lock();
 		bool have = njobs > 0;
@@ -423,7 +518,7 @@ static void worker_main(void *arg) {
 		if (rt) {
 			JSMemoryUsage u;
 			JS_ComputeMemoryUsage(rt, &u);
-			used = (size_t)u.memory_used_size;
+			used = plain ? (size_t)u.memory_used_size : live;
 		}
 		lock();
 		memory_used = used;
@@ -468,7 +563,7 @@ bool engine_open(const char *dir, size_t memory_limit, size_t reset) {
 EngineState engine_state(void) { return state; }
 
 const char *engine_error(void) {
-	static char copy[400];
+	static char copy[1024];
 	lock();
 	snprintf(copy, sizeof copy, "%s", error);
 	unlock();
