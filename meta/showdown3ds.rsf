@@ -52,7 +52,6 @@ AccessControlInfo:
   OtherUserSaveDataId2    : 0x0
   OtherUserSaveDataId3    : 0x0
   ExtSaveDataId           : 0x0
-  AccessibleSaveDataIds   : []
   SystemCallAccess:
     ControlMemory: 1
     QueryMemory: 2
