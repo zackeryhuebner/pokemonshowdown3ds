@@ -119,7 +119,7 @@ then `make` (`.3dsx`) or `make cia` (HOME Menu `.cia`). `make cia` also needs `b
 (e.g. [carstene1ns/3ds-bannertool](https://github.com/carstene1ns/3ds-bannertool)) and `makerom`
 (from [3DSGuy/Project_CTR](https://github.com/3DSGuy/Project_CTR)) on your PATH. The title's
 settings are in `meta/showdown3ds.rsf`; the HOME Menu banner is `meta/banner.png` with
-`meta/jingle.wav`, and the icon is `meta/icon.png`.
+`meta/jingle.wav`, and the icon is `meta/icon.png`; `python3 tools/make-icon.py meta` redraws the icon and banner.
 `source/dexdata.h` is generated: `node tools/gen-dex.js <built Pokemon-Showdown> > source/dexdata.h`.
 
 The offline battle engine in `romfs/sim/` is generated from a built Pokemon Showdown too:
@@ -173,5 +173,7 @@ MIT (see LICENSE). Move, Pokemon and type data and the offline battle engine com
 Pokemon Showdown (MIT, see LICENSE-pokemon-showdown); the move animations come from its
 client's battle animation code (MIT). QuickJS is MIT (source/quickjs/LICENSE). Sprites, backgrounds, music and cries are
 not included: the app downloads them from play.pokemonshowdown.com when needed.
+The HOME Menu jingle (`meta/jingle.wav`) is a 3-second clip of the music from the
+"Pokemon - Ho-Oh Gold" HOME Menu theme by TGMDeadSpace.
 
 Not affiliated with Smogon, Nintendo or The Pokemon Company.

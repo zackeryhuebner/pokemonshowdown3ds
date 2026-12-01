@@ -1,9 +1,11 @@
-"""Draws the HOME menu icon (48x48), banner (256x128) and banner jingle for PMSD3ds.
-Original artwork: two lightning bolts over a purple night sky."""
+"""Draws the HOME menu icon (48x48) and banner (256x128) for PMSD3ds.
+Original artwork: a 3DS with a lightning bolt on its top screen, over a purple night sky.
+The banner jingle (meta/jingle.wav) is a sound file, not drawn here: a 3-second clip, 22050 Hz mono,
+at most 3 s for bannertool. `--chimes` writes the old synthesized chimes instead."""
 import math, random, struct, wave, sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else "meta"
+OUT = next((a for a in sys.argv[1:] if not a.startswith("--")), "meta")
 TOP, BOTTOM = (44, 32, 92), (120, 70, 160)
 GOLD, GOLD_DARK, WHITE = (255, 214, 64), (196, 120, 20), (255, 255, 255)
 
@@ -55,24 +57,44 @@ def font(size):
         except OSError: pass
     return ImageFont.load_default()
 
+def emblem(size):
+    """a 3DS, opened: a bolt on the top screen, buttons and circle pad on the bottom half"""
+    S = 4; W = size * S
+    im = Image.new("RGBA", (W, W), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    body, edge = (235, 236, 245), (60, 50, 90)
+    d.rounded_rectangle((W*.12, W*.10, W*.88, W*.50), W*.07, fill=body, outline=edge, width=S*2)
+    d.rounded_rectangle((W*.20, W*.16, W*.80, W*.44), W*.03, fill=(40, 70, 170))
+    d.rounded_rectangle((W*.12, W*.54, W*.88, W*.92), W*.07, fill=body, outline=edge, width=S*2)
+    d.rounded_rectangle((W*.30, W*.60, W*.70, W*.86), W*.02, fill=(70, 100, 190))
+    d.ellipse((W*.17, W*.62, W*.26, W*.71), fill=(120, 120, 140))
+    buttons = [((.80, .64), (220, 60, 60)), ((.76, .70), (60, 160, 220)), ((.84, .70), (60, 200, 90)), ((.80, .76), (240, 200, 40))]
+    for (x, y), c in buttons:
+        d.ellipse((W*(x-.025), W*(y-.025), W*(x+.025), W*(y+.025)), fill=c)
+    draw_bolts(im, W * 0.0115, [(W * .5, W * .30)])
+    return im.resize((size, size), Image.LANCZOS)
+
 # icon: drawn at 4x, scaled down for clean edges
 S = 4
 icon = sky(48 * S, 48 * S, 3)
-draw_bolts(icon, 1.55 * S, [(17 * S, 24 * S), (31 * S, 24 * S)])
+e = emblem(40 * S)
+icon.alpha_composite(e, ((48 * S - e.width) // 2, (48 * S - e.height) // 2))
 icon = rounded(icon, 8 * S).resize((48, 48), Image.LANCZOS)
 icon.save(f"{OUT}/icon.png")
 
 # banner: shown on the top screen when the icon is selected
 banner = sky(256, 128, 5)
+e = emblem(84)
+banner.alpha_composite(e, (8, (128 - e.height) // 2))
 d = ImageDraw.Draw(banner)
-draw_bolts(banner, 2.8, [(30, 64), (60, 64)])
-d = ImageDraw.Draw(banner)
-f1, f2 = font(28), font(15)
-d.text((86, 36), "PMSD", font=font(30), fill=WHITE, stroke_width=2, stroke_fill=(30, 20, 60))
-x3 = 86 + d.textlength("PMSD", font=font(30)) + 4
+d.text((98, 36), "PMSD", font=font(30), fill=WHITE, stroke_width=2, stroke_fill=(30, 20, 60))
+x3 = 98 + d.textlength("PMSD", font=font(30)) + 4
 d.text((x3, 44), "3ds", font=font(24), fill=GOLD, stroke_width=2, stroke_fill=(90, 50, 10))
-d.text((90, 80), "Showdown client", font=f2, fill=(220, 210, 255))
+d.text((100, 80), "Showdown client", font=font(15), fill=(220, 210, 255))
 banner.save(f"{OUT}/banner.png")
+print("wrote", OUT)
+
+if "--chimes" not in sys.argv:
+    sys.exit(0)
 
 # jingle: two rising chimes, 1.2 s, 16-bit mono 22050 Hz (bannertool accepts WAV up to 3 s)
 rate, dur = 22050, 1.2
