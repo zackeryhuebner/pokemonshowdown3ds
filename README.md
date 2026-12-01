@@ -9,14 +9,25 @@ offline battles against the CPU need none.
 ![Screens](docs/preview.png)
 
 ## Install
-Needs a 3DS with custom firmware and the Homebrew Launcher.
-Download `showdown3ds.3dsx` from the [Releases](../../releases) page.
+Needs a 3DS with custom firmware. There are two builds on the [Releases](../../releases) page:
+`showdown3ds.cia` installs PMSD3ds on the HOME Menu like any other title, and `showdown3ds.3dsx`
+runs from the Homebrew Launcher. Use either one; both keep their settings, teams and login in
+`/3ds/showdown3ds/` on the SD card, so switching between them loses nothing.
 
+**HOME Menu (.cia)**
+1. Copy `showdown3ds.cia` anywhere on the SD card (for example `/cias/`).
+2. Install it with FBI: *SD* → the folder → `showdown3ds.cia` → *Install CIA*.
+   To update, install the new `.cia` over the old one.
+3. Start "PMSD3ds" from the HOME Menu. On a New 3DS it gets extra memory (124 MB mode).
+
+**Homebrew Launcher (.3dsx)**
 1. Copy `showdown3ds.3dsx` into `/3ds/` on the SD card (replace the old one).
-2. Check the 3DS date and time are correct.
-3. Turn Wi-Fi on and start "PMSD3ds" from the Homebrew Launcher.
-4. For sound, the 3DS needs `/3ds/dspfirm.cdc`. Most hacked consoles have it;
-   if the app says "No sound", run the DSP1 homebrew once to create it.
+2. Start "PMSD3ds" from the Homebrew Launcher.
+
+Either way:
+- Check the 3DS date and time are correct, and turn Wi-Fi on for online play.
+- For sound, the 3DS needs `/3ds/dspfirm.cdc`. Most hacked consoles have it;
+  if the app says "No sound", run the DSP1 homebrew once to create it.
 
 The app opens straight to the lobby: it connects, logs in with the saved
 session, and picks the last format you played with the team you last used for it.
@@ -104,7 +115,11 @@ Each can be switched off in Settings, with separate music and sound volumes.
 
 ## Build
 devkitPro with `3ds-dev 3ds-curl 3ds-mbedtls 3ds-jansson 3ds-libpng 3ds-libjpeg-turbo 3ds-giflib 3ds-mpg123`,
-then `make` (`.3dsx`) or `make cia` (needs `bannertool` and `makerom`).
+then `make` (`.3dsx`) or `make cia` (HOME Menu `.cia`). `make cia` also needs `bannertool`
+(e.g. [carstene1ns/3ds-bannertool](https://github.com/carstene1ns/3ds-bannertool)) and `makerom`
+(from [3DSGuy/Project_CTR](https://github.com/3DSGuy/Project_CTR)) on your PATH. The title's
+settings are in `meta/showdown3ds.rsf`; the HOME Menu banner is `meta/banner.png` with
+`meta/jingle.wav`, and the icon is `meta/icon.png`; `python3 tools/make-icon.py meta` redraws the icon and banner.
 `source/dexdata.h` is generated: `node tools/gen-dex.js <built Pokemon-Showdown> > source/dexdata.h`.
 
 The offline battle engine in `romfs/sim/` is generated from a built Pokemon Showdown too:
@@ -158,5 +173,7 @@ MIT (see LICENSE). Move, Pokemon and type data and the offline battle engine com
 Pokemon Showdown (MIT, see LICENSE-pokemon-showdown); the move animations come from its
 client's battle animation code (MIT). QuickJS is MIT (source/quickjs/LICENSE). Sprites, backgrounds, music and cries are
 not included: the app downloads them from play.pokemonshowdown.com when needed.
+The HOME Menu jingle (`meta/jingle.wav`) is a 3-second clip of the music from the
+"Pokemon - Ho-Oh Gold" HOME Menu theme by TGMDeadSpace.
 
 Not affiliated with Smogon, Nintendo or The Pokemon Company.

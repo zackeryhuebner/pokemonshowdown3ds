@@ -27,6 +27,12 @@ AccessControlInfo:
   FileSystemAccess:
     - DirectSdmc
   IoAccessControl:
+  # mappings the Homebrew Launcher's host title has and a standalone title must ask for
+  IORegisterMapping:
+    - 1ff50000-1ff57fff   # DSP memory (sound)
+    - 1ff70000-1ff77fff
+  MemoryMapping:
+    - 1f000000-1f5fffff:r # VRAM
   IdealProcessor          : 0
   AffinityMask            : 1
   Priority                : 16
@@ -41,6 +47,7 @@ AccessControlInfo:
   RunnableOnSleep         : false
   SpecialMemoryArrange    : false
   SystemModeExt           : 124MB
+  MemoryType              : Application
   SystemMode              : 64MB
   CpuSpeed                : 804MHz
   EnableL2Cache           : true
@@ -52,7 +59,6 @@ AccessControlInfo:
   OtherUserSaveDataId2    : 0x0
   OtherUserSaveDataId3    : 0x0
   ExtSaveDataId           : 0x0
-  AccessibleSaveDataIds   : []
   SystemCallAccess:
     ControlMemory: 1
     QueryMemory: 2
