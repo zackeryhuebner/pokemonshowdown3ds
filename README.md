@@ -130,6 +130,29 @@ PC tests (need a local Showdown server on port 8000 with `noguestsecurity`):
 - `test/team_diff.js`: team import/export/pack against Showdown's own code.
 - `test/audio_test.c`: mixes music, cries and sounds to WAV and checks loops.
 
+## Development history
+Photos from a real 3DS, from the first build to the current one.
+
+### 1. Text client
+The first working version: plain text on both screens, connected to the official servers. It could log in, find a battle, choose moves and follow the battle log.
+
+<table><tr><td align="center" valign="top"><img src="docs/history/1-text-lobby.jpg" width="200"><br><sub>Lobby menu</sub></td><td align="center" valign="top"><img src="docs/history/1-text-move.jpg" width="200"><br><sub>Choosing a move</sub></td><td align="center" valign="top"><img src="docs/history/1-text-battle.jpg" width="200"><br><sub>Battle log, waiting for the opponent</sub></td></tr></table>
+
+### 2. Graphical client
+A full touch interface in the style of the website: home screen, team picker, team preview with sprites, and the battle screen.
+
+<table><tr><td align="center" valign="top"><img src="docs/history/2-gui-home.jpg" width="200"><br><sub>Home screen</sub></td><td align="center" valign="top"><img src="docs/history/2-gui-teams.jpg" width="200"><br><sub>Team picker</sub></td><td align="center" valign="top"><img src="docs/history/2-gui-preview.jpg" width="200"><br><sub>Team preview</sub></td><td align="center" valign="top"><img src="docs/history/2-gui-battle.jpg" width="200"><br><sub>End of a battle</sub></td></tr></table>
+
+### 3. Bringing up offline battles
+Running Showdown's battle engine on the console took several rounds. The engine first ran out of memory, then crashed on exit. It then failed with reports that pointed at a single line of Showdown's random-number setup: on the 3DS, `Uint8Array.from` never saw the end of a 12-item array and grew until memory ran out. Each build added diagnostics until the report named the exact function and line; the fix replaces that call with a plain JavaScript version and checks the console's iteration before the engine loads.
+
+<table><tr><td align="center" valign="top"><img src="docs/history/3-offline-first.jpg" width="200"><br><sub>First offline screen: not enough memory</sub></td><td align="center" valign="top"><img src="docs/history/3-offline-memory.jpg" width="200"><br><sub>Out-of-memory report</sub></td><td align="center" valign="top"><img src="docs/history/3-offline-crash.jpg" width="200"><br><sub>Crash on exit</sub></td><td align="center" valign="top"><img src="docs/history/3-offline-diagnostics.jpg" width="200"><br><sub>Diagnostics that found the cause</sub></td></tr></table>
+
+### 4. Current: offline battles working
+Showdown's own engine runs on the 3DS: no Wi-Fi, full move and switch menus, and a CPU opponent at three difficulty levels.
+
+<table><tr><td align="center" valign="top"><img src="docs/history/4-offline-setup.jpg" width="200"><br><sub>Battle the CPU setup</sub></td><td align="center" valign="top"><img src="docs/history/4-offline-battle.jpg" width="200"><br><sub>Offline Random Battle, turn 13</sub></td></tr></table>
+
 ## License
 MIT (see LICENSE). Move, Pokemon and type data and the offline battle engine come from
 Pokemon Showdown (MIT, see LICENSE-pokemon-showdown); the move animations come from its
