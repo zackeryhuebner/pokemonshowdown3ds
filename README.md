@@ -45,20 +45,9 @@ session, and picks the last format you played with the team you last used for it
 
 ## Battle screen
 - The website's battle backgrounds: pixel arenas for older generations, modern
-  scenes for newer ones. Settings > Background picks one or leaves it Random.
-- Animated pixel sprites (the website's gen 5 animated set); Pokemon without an
-  animation use a still pixel sprite.
-- The website's own move animations, for every move: the same effect images moving the
-  same way, the Pokemon lunging and recoiling, background flashes and Earthquake's shake.
-  Switch-ins come out of a Poke Ball, fainted Pokemon drop away, and burn, poison,
-  confusion, Leech Seed and healing have their animations too.
-- The field is laid out like the website's battle, so the animations line up: weather
-  and terrain as the website's layers, Stealth Rock, Spikes, Toxic Spikes and Sticky Web
-  where it puts them, screens as tinted panels, and a Pokemon behind its Substitute doll.
-- Stat changes are shown as chips; each side's revealed team is shown as icons.
-- The battle log is colored like the website's.
+  scenes for newer ones. 
 
-## Battle the CPU (offline)
+  
 ![Offline battles](docs/offline.png)
 
 Lobby > vs CPU, or "Battle the CPU (offline)" when you're not connected. No Wi-Fi needed.
@@ -72,46 +61,45 @@ Lobby > vs CPU, or "Battle the CPU (offline)" when you're not connected. No Wi-F
   in `teams/opponents.txt`). Press "Rematch offline" on the battle-over screen, or pick it as
   the CPU's team later. Moves they never used are filled in from that generation's
   random-battle sets.
-- The first offline battle takes a few seconds to load the engine (longer on an original 3DS);
-  later ones start quickly.
+- The first offline battle takes a few seconds to load the engine (longer on an original 3DS)
 
 ## Friends, messages and watching
 Lobby > Friends opens three tabs:
-- Friends: who is online, friend requests (Accept / Decline), Add by username.
-- Messages: conversations, readable any time, even mid-battle (bottom row).
+- Friends: who is online, friend requests, Add by username.
+- Messages: conversations, readable any time, even mid-battle
   A conversation has quick replies (gg, glhf, wp...), Write, Challenge, Their battles
   and Add / Remove friend. A new message shows a banner and plays a chime.
 - Watch: live battles in the selected format, highest rated first; tap the format
   to switch to all formats; Find a user shows the battles someone is in now.
   Chat works while watching, and Leave goes back to the lobby.
-Friends and messages need a registered account. Showdown also only lets
-accounts that have played a little ("autoconfirmed") send messages.
+Friends and messages need a registered account
 
 ## Logging in
 After you log in with a password, the app keeps the login server's session
 (not your password) in `/3ds/showdown3ds/settings.txt` and logs in by itself
 at startup. Showdown keeps a session for about two weeks; after that you type
-the password again. Settings > Log out forgets it.
+the password again. Settings > Log out forgets it. For some reason does not work on CIA file, works fine on 3dsx file.
 
 ## Teambuilder
 Lobby > Teambuilder. New makes a team; tap a team to edit it.
-- Name the team and pick its format (format needs a connection).
-- Tap "+ Add" or a Pokemon to edit: species, nickname, item, ability, moves,
-  nature, Tera type, EVs/IVs, level, gender, shiny. Lists can be searched;
-  moves are limited to what the Pokemon learns ("Show all" lifts that).
-- EVs screen shows final stats. Champions formats use Stat Points
-  (32 per stat, 66 total) and the screen switches to those rules.
-- Check asks the server whether the team is legal for its format.
-- Share uploads it to pokepast.es and shows the link. Import downloads one.
-- Save writes the team to `/3ds/showdown3ds/teams/` in Showdown's own
-  export format, so the files also work on the website. Leaving with unsaved
-  changes asks first.
 
 ## Sound
 - Battle music: the same tracks the website plays, downloaded once each.
 - Lobby music: an original tune made by the app.
 - Cries when Pokemon are sent out or faint, and button sounds.
 Each can be switched off in Settings, with separate music and sound volumes.
+
+## Offline download
+Sprites, animations, cries, battle music and backgrounds come from play.pokemonshowdown.com
+the first time they're needed and are kept in `/3ds/showdown3ds/` on the SD card after that.
+**Settings → Download all...** gets every one of them now, so offline battles show and play
+everything, even Pokemon never seen online: about 170 MB (roughly 1,400 blocks), or about
+300 MB with **Include shinies** on (without them, a shiny downloads when first seen).
+- It runs in the background over Wi-Fi with a progress bar; you can keep playing meanwhile.
+- Files already saved are skipped, so Stop and Start again loses nothing, and running it
+  again later only fetches what's new.
+- Files the site doesn't have (some forms have no animation or back sprite) are noted once,
+  and the app uses another sprite for those, as it does online.
 
 ## Build
 devkitPro with `3ds-dev 3ds-curl 3ds-mbedtls 3ds-jansson 3ds-libpng 3ds-libjpeg-turbo 3ds-giflib 3ds-mpg123`,
@@ -144,6 +132,8 @@ PC tests (need a local Showdown server on port 8000 with `noguestsecurity`):
 - `test/login_test.c` with `test/mock_login.py`: saved-login flow.
 - `test/team_diff.js`: team import/export/pack against Showdown's own code.
 - `test/audio_test.c`: mixes music, cries and sounds to WAV and checks loops.
+- `test/pack_test.c`: the offline download against a fake site it serves itself (fetching,
+  missing files, skipping saved ones, shinies, stop and resume, no connection); build line at the top.
 
 ## Development history
 Photos from a real 3DS, from the first build to the current one.
