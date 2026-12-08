@@ -1,10 +1,16 @@
-# PMSD3ds
+## PMSD3ds
 
 An unofficial Pokemon Showdown client for the Nintendo 3DS. Play online on the official
 servers (tested on real hardware), or offline against the CPU with Showdown's own battle engine (new).
 
 Online battles run on the official servers, so they need Wi-Fi the whole time;
 offline battles against the CPU need none.
+
+## Upcoming Features and Bug fixes (12/7/2026):
+1. New home title rendered PNG 
+2. Saved login on CIA launch
+3. Better music on home launch & within app
+4. Loading Screen, Main Screen cozier graphics
 
 ![Screens](docs/preview.png)
 
