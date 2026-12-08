@@ -34,6 +34,17 @@ int dex_species(const char *name, int gen, SpeciesInfo *out) {
 /* ---- teambuilder ---- */
 
 int dex_species_count(void) { return COUNT(TB_SPECIES); }
+
+static int cmp_str(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
+int dex_sprite_ids(const char **out, int max) {
+	int n = 0;
+	for (int i = 0; i < COUNT(DEX_SPECIES) && n < max; i++)
+		if (DEX_SPECIES[i].sprite[0]) out[n++] = DEX_SPECIES[i].sprite;
+	qsort(out, (size_t)n, sizeof *out, cmp_str);
+	int k = 0;
+	for (int i = 0; i < n; i++) if (!k || strcmp(out[k - 1], out[i])) out[k++] = out[i];
+	return k;
+}
 int dex_move_count(void) { return COUNT(DEX_MOVES); }
 int dex_item_count(void) { return COUNT(TB_ITEMS); }
 int dex_ability_count(void) { return COUNT(TB_ABILITIES); }

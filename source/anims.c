@@ -455,4 +455,6 @@ float anims_shake(const AnimRec *r, float t) {
 
 const char *anims_fx_path(int i) { return i >= 0 && i < nfx && fx[i].path ? fx[i].path : ""; }
 int anims_fx_count(void) { return nfx; }
+int anims_bg_count(void) { return nbgs; }
+const char *anims_bg_path(int i) { return i >= 0 && i < nbgs && bgs[i].kind == ABG_IMAGE ? bgs[i].path : ""; }
 const char *anims_name(int id) { return id >= 0 && id < nnames && names[id].name ? names[id].name : ""; }

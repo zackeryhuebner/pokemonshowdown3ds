@@ -43,6 +43,9 @@ float anims_shake(const AnimRec *r, float t);
 /* effect images: "fx/fireball.png", "@1" (participant 1's own sprite), "#sidecondition-reflect" (a box) */
 const char *anims_fx_path(int fx);
 int anims_fx_count(void);
+/* image backgrounds the animations use ("" for colors and gradients) */
+int anims_bg_count(void);
+const char *anims_bg_path(int i);
 const char *anims_name(int id);
 
 /* BattleScene.pos: a scene location as a rectangle in the frame. gen5: Pokemon sprites' scaling */

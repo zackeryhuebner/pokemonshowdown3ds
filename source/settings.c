@@ -26,7 +26,7 @@ void settings_load(Settings *s, const char *path) {
 		int n = atoi(v);
 #define FLAG(name) if (!strcmp(k, #name)) s->name = n != 0;
 #define TEXT(name) if (!strcmp(k, #name)) snprintf(s->name, sizeof s->name, "%s", v);
-		FLAG(battle_music) FLAG(lobby_music) FLAG(cries) FLAG(sfx) FLAG(animations) FLAG(auto_login)
+		FLAG(battle_music) FLAG(lobby_music) FLAG(cries) FLAG(sfx) FLAG(animations) FLAG(auto_login) FLAG(pack_shiny)
 		TEXT(format) TEXT(team) TEXT(name) TEXT(session) TEXT(background)
 		if (!strncmp(k, "teamfor.", 8)) settings_set_team_for(s, k + 8, v);
 		if (!strcmp(k, "volume")) s->volume = clamp(n);
@@ -42,6 +42,7 @@ bool settings_save(const Settings *s, const char *path) {
 	if (!f) return false;
 	fprintf(f, "battle_music=%d\nlobby_music=%d\ncries=%d\nsfx=%d\nanimations=%d\nauto_login=%d\n",
 		s->battle_music, s->lobby_music, s->cries, s->sfx, s->animations, s->auto_login);
+	fprintf(f, "pack_shiny=%d\n", s->pack_shiny);
 	fprintf(f, "volume=%d\nsfx_volume=%d\nformat=%s\nteam=%s\nname=%s\nsession=%s\nbackground=%s\n",
 		s->volume, s->sfx_volume, s->format, s->team, s->name, s->session, s->background);
 	for (int i = 0; i < s->nformat_teams; i++) fprintf(f, "teamfor.%s=%s\n", s->format_team[i][0], s->format_team[i][1]);

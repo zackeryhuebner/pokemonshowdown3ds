@@ -790,11 +790,12 @@ static void draw_settings(UI *ui, PSClient *c) {
 	toggle_row(ui, 113, "Button sounds", OPT_SFX, s->sfx);
 	volume_row(ui, 137, "Sound volume", 2, s->sfx_volume);
 	toggle_row(ui, 161, "Battle animations", OPT_ANIMATIONS, s->animations);
-	g_text(16, 191, 14, TEXT, ALIGN_LEFT, "Background");
+	labeled(ui, ACT_PACK, 0, true, 8, 185, 148, 22, 0x9AC0E8FF, BLACK, 12, "Download all...");
 	{
-		char name[72] = "Random";
+		char name[72] = "Random", t[90];
 		if (s->background[0]) background_label(s->background, name, sizeof name);
-		labeled(ui, ACT_BACKGROUND, 0, true, 160, 185, 152, 22, BUTTON, BLACK, 12, name);
+		uformat(t, sizeof t, "Background: %s", name);
+		labeled(ui, ACT_BACKGROUND, 0, true, 160, 185, 152, 22, BUTTON, BLACK, 12, t);
 	}
 	labeled(ui, ACT_BACK, 0, true, 4, 212, 92, 26, 0xF0B860FF, BLACK, 13, "Back");
 	labeled(ui, ACT_TOGGLE, OPT_AUTO_LOGIN, true, 100, 212, 108, 26, s->auto_login ? 0x9AD08AFF : 0x8A8A8AFF, BLACK, 11,
@@ -804,8 +805,8 @@ static void draw_settings(UI *ui, PSClient *c) {
 	g_screen(0);
 	backdrop(TOP_W, 20);
 	float y = 28;
-	y = wrap(10, y, 13, 380, TEXT, "Battle music and cries download from play.pokemonshowdown.com the first time "
-		"they're needed, then play from the SD card. The lobby tune is made by the app.", 4) + 8;
+	y = wrap(10, y, 13, 380, TEXT, "Sprites, battle music and cries download from play.pokemonshowdown.com the first "
+		"time they're needed, then load from the SD card. Download all gets every one now, for offline battles.", 4) + 8;
 	y = wrap(10, y, 13, 380, TEXT, "The 3DS volume slider controls the overall level. Sound needs the DSP "
 		"firmware (dump it once with the DSP1 homebrew).", 4) + 8;
 	char t[160];

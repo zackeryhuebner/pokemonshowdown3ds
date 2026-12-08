@@ -21,6 +21,8 @@ typedef struct { const char *id, *name, *desc; int gen; char nonstd; } TBItemInf
 typedef struct { const char *id, *name, *desc; } TBAbilityInfo;
 
 int dex_species_count(void);
+/* every sprite name the app can ask for, sorted, each once; returns how many */
+int dex_sprite_ids(const char **out, int max);
 int dex_move_count(void);
 int dex_item_count(void);
 int dex_ability_count(void);

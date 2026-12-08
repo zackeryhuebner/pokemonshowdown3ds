@@ -388,19 +388,34 @@ static void anim_effects(const PSClient *c, int me, int per, const AnimPart *par
 	(void)per;
 }
 
+/* the field's own pictures: weather, terrain, hazards, the Substitute doll */
+static const char *const MORE[] = {"fx/weather-sunnyday.jpg", "fx/weather-raindance.jpg", "fx/weather-sandstorm.png",
+		"fx/weather-hail.png", "fx/weather-strongwind.png", "fx/weather-mistyterrain.png", "fx/weather-electricterrain.png",
+		"fx/weather-grassyterrain.png", "fx/weather-psychicterrain.png", "fx/weather-gravity.png", "fx/weather-magicroom.png",
+		"fx/weather-trickroom.png", "fx/weather-wonderroom.png", "fx/rock1.png", "fx/rock2.png", "fx/caltrop.png",
+		"fx/poisoncaltrop.png", "fx/web.png", "fx/greenmetal1.png", "fx/greenmetal2.png", "fx/pokeball.png",
+		"sprites/substitutes/gen5/substitute.png", "sprites/substitutes/gen5-back/substitute.png", "fx/bg-space.jpg"};
+
 /* the images the animations use, fetched ahead of time so offline battles have them too */
 void field_prefetch(void) {
 	for (int i = 0; i < anims_fx_count(); i++) {
 		const char *p = anims_fx_path(i);
 		if (p[0] != '@' && p[0] != '#') sprites_prefetch(p);
 	}
-	static const char *const MORE[] = {"fx/weather-sunnyday.jpg", "fx/weather-raindance.jpg", "fx/weather-sandstorm.png",
-		"fx/weather-hail.png", "fx/weather-strongwind.png", "fx/weather-mistyterrain.png", "fx/weather-electricterrain.png",
-		"fx/weather-grassyterrain.png", "fx/weather-psychicterrain.png", "fx/weather-gravity.png", "fx/weather-magicroom.png",
-		"fx/weather-trickroom.png", "fx/weather-wonderroom.png", "fx/rock1.png", "fx/rock2.png", "fx/caltrop.png",
-		"fx/poisoncaltrop.png", "fx/web.png", "fx/greenmetal1.png", "fx/greenmetal2.png", "fx/pokeball.png",
-		"sprites/substitutes/gen5/substitute.png", "sprites/substitutes/gen5-back/substitute.png", "fx/bg-space.jpg"};
-	for (size_t i = 0; i < sizeof MORE / sizeof *MORE; i++) sprites_prefetch(MORE[i]);
+	for (int i = 0; i < N(MORE); i++) sprites_prefetch(MORE[i]);
+}
+
+/* every picture the battle screen can show, besides the Pokemon: animation effects and backgrounds,
+   the field's own pictures and the battle backgrounds (for the offline download); repeats are left in */
+int field_files(const char **out, int max) {
+	int n = 0;
+#define ADD(p) do { const char *p_ = (p); if (p_[0] && p_[0] != '@' && p_[0] != '#' && n < max) out[n++] = p_; } while (0)
+	for (int i = 0; i < anims_fx_count(); i++) ADD(anims_fx_path(i));
+	for (int i = 0; i < anims_bg_count(); i++) ADD(anims_bg_path(i));
+	for (int i = 0; i < N(MORE); i++) ADD(MORE[i]);
+	for (int i = 0; i < NBACKGROUNDS; i++) ADD(BACKGROUNDS[i]);
+#undef ADD
+	return n;
 }
 
 /* ---------------- info boxes and badges ---------------- */

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "pack.h"
 #include "sprites.h"
 #include "uikit.h"
 
@@ -242,10 +243,89 @@ static void draw_backgrounds(UI *ui) {
 	g_screen(1);
 }
 
+/* ---------------- the offline download ---------------- */
+
+static void megabytes(char *out, size_t n, double bytes) {
+	double mb = bytes / (1024.0 * 1024.0);
+	if (mb < 10) uformat(out, n, "%.1f MB", mb);
+	else uformat(out, n, "%d MB", (int)(mb + 0.5));
+}
+
+static void draw_pack(UI *ui) {
+	PackStatus p = pack_status();
+	bool busy = p.state == PACK_RUNNING || p.state == PACK_STOPPING;
+	bool shiny = busy ? p.shinies : ui->settings.pack_shiny;
+	/* the estimate, worked out once for each choice */
+	static int files[2];
+	static double mb[2];
+	if (!files[shiny]) pack_estimate(shiny, &files[shiny], &mb[shiny]);
+	char t[160], a[24];
+
+	g_text(160, 1, 13, WHITE, ALIGN_CENTER, "Download everything");
+	g_text(16, 30, 14, TEXT, ALIGN_LEFT, "Include shinies");
+	labeled(ui, ACT_PACK_SHINY, 0, !busy, 222, 25, 90, 22, ui->settings.pack_shiny ? 0x9AD08AFF : 0x8A8A8AFF, BLACK, 13,
+		ui->settings.pack_shiny ? "On" : "Off");
+	uformat(t, sizeof t, "About %d MB, %d files", (int)(mb[shiny] + 0.5), files[shiny]);
+	g_text(16, 54, 12, MUTED, ALIGN_LEFT, t);
+
+	/* progress */
+	float frac = p.total ? (float)p.done / (float)p.total : 0;
+	if (p.state == PACK_DONE) frac = 1;
+	g_rect(16, 78, 288, 14, 0x00000060);
+	g_rect(16, 78, 288 * frac, 14, p.state == PACK_NO_NETWORK ? RED : 0x4E9A3CFF);
+	uformat(t, sizeof t, "%d%%", (int)(frac * 100));
+	g_text(160, 78, 11, WHITE, ALIGN_CENTER, t);
+	const char *line = "Not started";
+	switch (p.state) {
+	case PACK_IDLE: line = "Ready. Needs Wi-Fi; runs while you play."; break;
+	case PACK_RUNNING: line = "Downloading..."; break;
+	case PACK_STOPPING: line = "Stopping..."; break;
+	case PACK_STOPPED: line = "Stopped. Start again to carry on."; break;
+	case PACK_DONE: line = p.failed ? "Finished, but some files didn't download." : "Done: everything is on the SD card."; break;
+	case PACK_NO_NETWORK: line = "Lost the connection. Check Wi-Fi and start again."; break;
+	}
+	fit(16, 98, 12, 288, p.state == PACK_DONE && !p.failed ? GOLD : TEXT, ALIGN_LEFT, line);
+	if (p.state != PACK_IDLE) {
+		megabytes(a, sizeof a, p.bytes);
+		uformat(t, sizeof t, "%d of %d checked, %s downloaded", p.done, p.total, a);
+		fit(16, 116, 12, 288, MUTED, ALIGN_LEFT, t);
+		uformat(t, sizeof t, "New %d, already saved %d", p.fetched, p.saved);
+		if (p.failed) uformat(t + strlen(t), sizeof t - strlen(t), ", failed %d", p.failed);
+		fit(16, 132, 12, 288, MUTED, ALIGN_LEFT, t);
+	}
+
+	const char *go = busy ? (p.state == PACK_STOPPING ? "Stopping..." : "Stop") :
+		p.state == PACK_STOPPED || p.state == PACK_NO_NETWORK || (p.state == PACK_DONE && p.failed) ? "Start again" :
+		p.state == PACK_DONE ? "Check again" : "Start download";
+	labeled(ui, ACT_PACK_GO, 0, p.state != PACK_STOPPING, 40, 156, 240, 36, busy ? 0xC97A4FFF : 0x4E9A3CFF, WHITE, 16, go);
+	labeled(ui, ACT_BACK, 0, true, 4, 208, 90, 28, BUTTON, BLACK, 13, "Back");
+
+	g_screen(0);
+	backdrop(TOP_W, 20);
+	float y = 28;
+	g_text(10, y, 16, WHITE, ALIGN_LEFT, "Offline download");
+	y += 24;
+	y = wrap(10, y, 13, 380, TEXT, "Saves every Pokemon sprite and animation, cry, battle track and background "
+		"from play.pokemonshowdown.com to the SD card, so offline battles show and play everything. "
+		"Normally each one downloads the first time it's needed.", 5) + 8;
+	y = wrap(10, y, 13, 380, TEXT, "Files already saved are skipped, so stopping and starting again loses nothing. "
+		"Keep the 3DS open: closing it pauses Wi-Fi.", 3) + 8;
+	if (shiny) y = wrap(10, y, 13, 380, MUTED, "Shinies roughly double the download. Without them, a shiny "
+		"still appears: it downloads when first seen.", 3) + 8;
+	else y = wrap(10, y, 13, 380, MUTED, "Shiny sprites are left out: they download when first seen.", 2) + 8;
+	if (p.state == PACK_DONE && p.missing) {
+		uformat(t, sizeof t, "%d files aren't on the site (some Pokemon have no animation or back sprite); "
+			"the app uses another sprite for those.", p.missing);
+		wrap(10, y, 12, 380, MUTED, t, 3);
+	}
+	g_screen(1);
+}
+
 void social_draw(UI *ui, PSClient *c) {
 	backdrop(BOT_W, 0);
 	if (ui->view == VIEW_CONVO) { draw_convo(ui, c); return; }
 	if (ui->view == VIEW_BACKGROUNDS) { draw_backgrounds(ui); return; }
+	if (ui->view == VIEW_PACK) { draw_pack(ui); return; }
 	tabs(ui, c);
 	if (ui->social_tab == 0) draw_friends(ui, c);
 	else if (ui->social_tab == 1) draw_messages(ui, c);
@@ -300,7 +380,7 @@ void social_sync(UI *ui, PSClient *c) {
 }
 
 void social_back(UI *ui) {
-	ui->view = ui->view == VIEW_CONVO ? VIEW_SOCIAL : ui->view == VIEW_BACKGROUNDS ? VIEW_SETTINGS : VIEW_MAIN;
+	ui->view = ui->view == VIEW_CONVO ? VIEW_SOCIAL : ui->view == VIEW_BACKGROUNDS || ui->view == VIEW_PACK ? VIEW_SETTINGS : VIEW_MAIN;
 	ui->page = 0;
 	ui->cursor = 0;
 }
@@ -358,6 +438,18 @@ UINeed social_activate(UI *ui, PSClient *c, UIButton b) {
 		if (b.arg < c->nrooms) { ps_watch(c, c->rooms[b.arg].room); ui->view = VIEW_MAIN; ui->show_log = false; }
 		break;
 	case ACT_BACKGROUND: ui->view = VIEW_BACKGROUNDS; ui->page = 0; ui->cursor = 0; break;
+	case ACT_PACK: ui->view = VIEW_PACK; ui->cursor = 0; break;
+	case ACT_PACK_SHINY: ui->settings.pack_shiny = !ui->settings.pack_shiny; ui->settings_changed = true; break;
+	case ACT_PACK_GO: {
+		PackState s = pack_status().state;
+		if (s == PACK_RUNNING) pack_stop();
+		else if (s != PACK_STOPPING && !pack_start(ui->settings.pack_shiny))
+		{
+			snprintf(ui->banner, sizeof ui->banner, "Couldn't start the download.");
+			ui->banner_until = ps_now_ms() + 3000;
+		}
+		break;
+	}
 	case ACT_PICK_BG:
 		snprintf(ui->settings.background, sizeof ui->settings.background, "%s", b.arg < 0 ? "" : BACKGROUNDS[b.arg]);
 		ui->settings_changed = true;

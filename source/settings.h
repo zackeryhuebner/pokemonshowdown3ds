@@ -5,6 +5,7 @@
 
 typedef struct {
 	bool battle_music, lobby_music, cries, sfx, animations, auto_login;
+	bool pack_shiny;                 /* the offline download includes shiny sprites */
 	int volume, sfx_volume;          /* 0..100 */
 	char format[64], team[48];       /* last used */
 	char background[64];             /* "" picks one like the website does */

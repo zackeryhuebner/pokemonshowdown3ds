@@ -24,6 +24,9 @@ void audio_cry(const char *species);
 void audio_sfx(Sfx s);
 void audio_render(int16_t *out, int frames); /* output thread */
 const char *audio_track_name(void);          /* the battle track playing, or "" */
+/* the battle music list, for the offline download */
+int audio_track_count(void);
+const char *audio_track_file(int i);
 void audio_shutdown(void);
 void audio_render_reset(void);               /* output thread, before the first render and after the last */
 

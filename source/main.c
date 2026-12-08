@@ -9,6 +9,7 @@
 #include "audio3ds.h"
 #include "gfx3ds.h"
 #include "net.h"
+#include "pack.h"
 #include "sprites.h"
 #include "ui.h"
 #include "uikit.h"
@@ -255,6 +256,7 @@ int main(void) {
 	ready = ready && curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
 	if (ready) {
 		sprites_init(SPRITE_URL, HOME_DIR "/sprites", CA_FILE);
+		pack_init(SPRITE_URL, HOME_DIR "/sprites", HOME_DIR "/audio", CA_FILE);
 		if (anims_open("romfs:/anims.bin")) field_prefetch();
 		audio_init(HOME_DIR "/audio", SITE_URL, CA_FILE);
 		sound = audio3ds_start();
@@ -324,6 +326,7 @@ int main(void) {
 	}
 
 	offline_shutdown();
+	pack_shutdown();   /* cuts its downloads short and waits for its threads */
 	audio3ds_stop();
 	audio_shutdown();
 	sprites_free();

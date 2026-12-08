@@ -171,6 +171,9 @@ void audio_sfx(Sfx s) {
 	audio_unlock();
 }
 
+int audio_track_count(void) { return (int)(sizeof TRACKS / sizeof *TRACKS); }
+const char *audio_track_file(int i) { return i >= 0 && i < audio_track_count() ? TRACKS[i].file : ""; }
+
 const char *audio_track_name(void) {
 	return in_battle && battle_track >= 0 && want_music == battle_track ? TRACKS[battle_track].file : "";
 }

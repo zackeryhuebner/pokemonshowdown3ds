@@ -88,6 +88,18 @@ static void cache_path(const char *name, char *out, size_t n) {
 		if (*p == '/') *p = '_';
 }
 
+/* the same, for the offline download (pack.c), which fills this cache ahead of time */
+bool sprites_candidate(const char *id, bool back, bool shiny, bool animated, int n, char *out, size_t size) {
+	Slot s;
+	memset(&s, 0, sizeof s);
+	snprintf(s.id, sizeof s.id, "%s", id);
+	s.kind = animated ? KIND_ANIMATED : KIND_STILL;
+	s.back = back;
+	s.shiny = shiny;
+	return candidate(&s, n, out, size);
+}
+void sprites_cache_file(const char *name, char *out, size_t n) { cache_path(name, out, n); }
+
 /* ---------- decoders, all to RGBA ---------- */
 
 static unsigned char *decode_png(const unsigned char *data, size_t len, int *w, int *h) {
@@ -298,6 +310,8 @@ static bool known_missing(const char *name) {
 	return f != NULL;
 }
 
+bool sprites_known_missing(const char *name) { return known_missing(name); }
+
 static void mark_missing(const char *name) {
 	char path[300];
 	cache_path(name, path, sizeof path);
@@ -307,6 +321,7 @@ static void mark_missing(const char *name) {
 	FILE *f = fopen(path, "wb");
 	if (f) fclose(f);
 }
+void sprites_mark_missing(const char *name) { mark_missing(name); }
 
 static size_t on_data(char *p, size_t a, size_t b, void *u) {
 	Slot *s = u;

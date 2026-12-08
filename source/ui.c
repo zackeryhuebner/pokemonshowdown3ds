@@ -613,7 +613,7 @@ static void sync_state(UI *ui, PSClient *c) {
 		if (c->battle.room[0]) {
 			ui->show_log = false;
 			/* a battle that starts while you're in Friends/Messages/Watch takes you to it */
-			if ((ui->view >= VIEW_SOCIAL && ui->view != VIEW_BACKGROUNDS) || ui->view == VIEW_OFFLINE) ui->view = VIEW_MAIN;
+			if ((ui->view >= VIEW_SOCIAL && ui->view != VIEW_BACKGROUNDS && ui->view != VIEW_PACK) || ui->view == VIEW_OFFLINE) ui->view = VIEW_MAIN;
 		}
 	}
 	bool in_battle = ps_battle_live(c);
